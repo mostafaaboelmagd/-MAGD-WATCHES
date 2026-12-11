@@ -1,0 +1,15 @@
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Playfair+Display:wght@500;600;700&display=swap');
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Cairo', sans-serif;
+    background-color: #FFFFFF;
+    color: #112A1E;
+    overflow-x: hidden;
+  }
+
+  .font-serif-en {
+    font-family: 'Playfair Display', serif;
+  }
+}
