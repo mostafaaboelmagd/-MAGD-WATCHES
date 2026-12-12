@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ShoppingBag,
@@ -9,6 +9,7 @@ import {
   Sparkles,
   ChevronRight,
   ChevronLeft,
+  Check,
 } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 
@@ -24,8 +25,15 @@ export default function ProductCard({ product, onSelectProduct }) {
   const [activeTab, setActiveTab] = useState('specs'); // 'specs' | 'care'
   const [selectedThumbIndex, setSelectedThumbIndex] = useState(0);
   const [modalImage, setModalImage] = useState(product.image_url);
+  const [justAdded, setJustAdded] = useState(false);
+  const addedTimerRef = useRef(null);
 
-  // بناء قائمة الصور وتفاصيل كل صورة (يدعم النصوص والـ objects)
+  useEffect(() => {
+    return () => {
+      if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
+    };
+  }, []);
+
   const mediaItems = useMemo(() => {
     const baseSpecs = product.specs_text || product.description || product.specs || '';
     const mainItem = {
@@ -166,6 +174,20 @@ export default function ProductCard({ product, onSelectProduct }) {
     specs_text: currentMedia.specs_text,
   };
 
+  const handleAddProduct = (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    if (product.in_stock === false) return;
+    addToCart(activeProductForCart);
+    setJustAdded(true);
+    if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
+    addedTimerRef.current = setTimeout(() => {
+      setJustAdded(false);
+    }, 2200);
+  };
+
   const specsContent = currentMedia.specs_text || '';
 
   return (
@@ -199,6 +221,22 @@ export default function ProductCard({ product, onSelectProduct }) {
                   خصم {discountPercent}%
                 </span>
               )}
+
+              {/* رسالة تأكيد الإضافة فوق الكارت */}
+              <AnimatePresence>
+                {justAdded && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.2 }}
+                    className="absolute top-3 left-3 z-20 inline-flex items-center gap-1.5 rounded-full bg-[#112A1E] text-[#F7F3EC] border border-[#C89D54]/60 px-3 py-1 text-[11px] font-extrabold shadow-md"
+                  >
+                    <Check className="w-3.5 h-3.5 text-[#C89D54]" />
+                    <span>تم الإضافة إلى السلة</span>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               {/* أسهم التنقل بين الصور داخل الكارت */}
               {mediaItems.length > 1 && (
@@ -317,12 +355,25 @@ export default function ProductCard({ product, onSelectProduct }) {
 
           <button
             type="button"
-            onClick={() => addToCart(activeProductForCart)}
+            onClick={handleAddProduct}
             disabled={product.in_stock === false}
-            className="inline-flex items-center gap-1.5 bg-[#112A1E] hover:bg-[#B88933] disabled:bg-gray-300 text-white text-xs font-bold px-3.5 py-2 rounded-xl transition-colors cursor-pointer shrink-0"
+            className={`inline-flex items-center gap-1.5 disabled:bg-gray-300 text-white text-xs font-bold px-3.5 py-2 rounded-xl transition-colors cursor-pointer shrink-0 ${
+              justAdded
+                ? 'bg-[#B88933] hover:bg-[#9E7322]'
+                : 'bg-[#112A1E] hover:bg-[#B88933]'
+            }`}
           >
-            <ShoppingBag className="w-3.5 h-3.5" />
-            <span>{product.in_stock === false ? 'نفذت' : 'أضف للسلة'}</span>
+            {justAdded ? (
+              <>
+                <Check className="w-3.5 h-3.5" />
+                <span>تم الإضافة</span>
+              </>
+            ) : (
+              <>
+                <ShoppingBag className="w-3.5 h-3.5" />
+                <span>{product.in_stock === false ? 'نفذت' : 'أضف للسلة'}</span>
+              </>
+            )}
           </button>
         </div>
       </motion.div>
@@ -332,7 +383,7 @@ export default function ProductCard({ product, onSelectProduct }) {
         {isModalOpen && (
           <div
             dir="rtl"
-            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 overflow-hidden"
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
           >
             <motion.div
               initial={{ opacity: 0 }}
@@ -348,7 +399,7 @@ export default function ProductCard({ product, onSelectProduct }) {
               exit={{ opacity: 0, scale: 0.96, y: 10 }}
               transition={{ duration: 0.22 }}
               onClick={(e) => e.stopPropagation()}
-              className="relative z-10 w-full max-w-4xl overflow-hidden rounded-3xl bg-[#FAF7F2] border border-[#E6DEC8] shadow-2xl p-4 sm:p-5"
+              className="relative z-10 w-full max-w-4xl max-h-[90vh] overflow-y-auto my-auto rounded-3xl bg-[#FAF7F2] border border-[#E6DEC8] shadow-2xl p-4 sm:p-5"
             >
               {/* الشريط العلوي */}
               <div className="flex items-center justify-between pb-2.5 mb-3.5 border-b border-[#E6DEC8]">
@@ -408,14 +459,27 @@ export default function ProductCard({ product, onSelectProduct }) {
 
                       <button
                         type="button"
-                        onClick={() => addToCart(activeProductForCart)}
+                        onClick={handleAddProduct}
                         disabled={product.in_stock === false}
-                        className="inline-flex items-center justify-center gap-1.5 bg-[#112A1E] hover:bg-[#B88933] disabled:bg-gray-300 text-white py-2.5 px-4 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                        className={`inline-flex items-center justify-center gap-1.5 disabled:bg-gray-300 text-white py-2.5 px-4 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                          justAdded
+                            ? 'bg-[#B88933] hover:bg-[#9E7322]'
+                            : 'bg-[#112A1E] hover:bg-[#B88933]'
+                        }`}
                       >
-                        <ShoppingBag className="w-4 h-4" />
-                        <span>
-                          {product.in_stock === false ? 'نفذت الكمية' : 'إضافة إلى السلة'}
-                        </span>
+                        {justAdded ? (
+                          <>
+                            <Check className="w-4 h-4" />
+                            <span>تم الإضافة إلى السلة</span>
+                          </>
+                        ) : (
+                          <>
+                            <ShoppingBag className="w-4 h-4" />
+                            <span>
+                              {product.in_stock === false ? 'نفذت الكمية' : 'إضافة إلى السلة'}
+                            </span>
+                          </>
+                        )}
                       </button>
                     </div>
                   </div>

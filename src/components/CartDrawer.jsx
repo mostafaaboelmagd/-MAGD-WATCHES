@@ -15,8 +15,8 @@ import { useCart } from '../context/CartContext';
 
 // ضع رقمي واتساب المتجر بصيغة دولية بدون + أو أصفار بادئة
 const STORE_WHATSAPP_NUMBERS = [
-  { id: 'sales-1', label: 'مبيعات 1', phone: '201063428650' },
-  { id: 'sales-2', label: 'مبيعات 2', phone: '201039582393' },
+  { id: 'sales-1', label: 'مبيعات 1', phone: '201039582393' },
+  { id: 'sales-2', label: 'مبيعات 2', phone: '201063428650' },
 ];
 
 export default function CartDrawer() {

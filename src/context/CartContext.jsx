@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, useRef } from 'react';
 
 const CartContext = createContext();
 
@@ -8,10 +8,18 @@ export function CartProvider({ children }) {
     return saved ? JSON.parse(saved) : [];
   });
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [addedToast, setAddedToast] = useState(null);
+  const toastTimerRef = useRef(null);
 
   useEffect(() => {
     localStorage.setItem('magd_watches_cart', JSON.stringify(cart));
   }, [cart]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const addToCart = (product) => {
     setCart((prev) => {
@@ -23,7 +31,12 @@ export function CartProvider({ children }) {
       }
       return [...prev, { ...product, qty: 1 }];
     });
-    setIsCartOpen(true);
+
+    setAddedToast(product?.name_ar || 'تم الإضافة إلى السلة');
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      setAddedToast(null);
+    }, 2200);
   };
 
   const removeFromCart = (id) => {
@@ -53,6 +66,7 @@ export function CartProvider({ children }) {
         clearCart,
         isCartOpen,
         setIsCartOpen,
+        addedToast,
         totalItems,
         totalPrice,
       }}
