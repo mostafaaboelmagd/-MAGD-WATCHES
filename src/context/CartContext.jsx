@@ -9,7 +9,9 @@ export function CartProvider({ children }) {
   });
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [addedToast, setAddedToast] = useState(null);
+
   const toastTimerRef = useRef(null);
+  const openDrawerTimerRef = useRef(null);
 
   useEffect(() => {
     localStorage.setItem('magd_watches_cart', JSON.stringify(cart));
@@ -18,6 +20,7 @@ export function CartProvider({ children }) {
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (openDrawerTimerRef.current) clearTimeout(openDrawerTimerRef.current);
     };
   }, []);
 
@@ -32,13 +35,18 @@ export function CartProvider({ children }) {
       return [...prev, { ...product, qty: 1 }];
     });
 
-    setIsCartOpen(true);
-
-    setAddedToast(product?.name_ar || 'تم الإضافة إلى السلة');
+    // 1. إظهار رسالة تأكيد الإضافة فوراً
+    setAddedToast(product?.name_ar ? `تم إضافة "${product.name_ar}" إلى السلة` : 'تم الإضافة إلى السلة');
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => {
       setAddedToast(null);
-    }, 2200);
+    }, 2400);
+
+    // 2. فتح مودال/درج السلة بعد ظهور الرسالة بمدة قصيرة
+    if (openDrawerTimerRef.current) clearTimeout(openDrawerTimerRef.current);
+    openDrawerTimerRef.current = setTimeout(() => {
+      setIsCartOpen(true);
+    }, 700);
   };
 
   const removeFromCart = (id) => {
