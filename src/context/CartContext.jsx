@@ -32,6 +32,8 @@ export function CartProvider({ children }) {
       return [...prev, { ...product, qty: 1 }];
     });
 
+    setIsCartOpen(true);
+
     setAddedToast(product?.name_ar || 'تم الإضافة إلى السلة');
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => {

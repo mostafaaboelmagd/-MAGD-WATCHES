@@ -180,6 +180,7 @@ export default function ProductCard({ product, onSelectProduct }) {
       e.stopPropagation();
     }
     if (product.in_stock === false) return;
+    setIsModalOpen(false);
     addToCart(activeProductForCart);
     setJustAdded(true);
     if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
