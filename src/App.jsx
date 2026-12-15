@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { BrowserRouter, Routes, Route, useNavigate } from 'react-router-dom';
-import { Sparkles, X } from 'lucide-react';
+import { BrowserRouter, Routes, Route, useNavigate, useLocation, Link } from 'react-router-dom';
+import { Sparkles, X, ArrowUpRight, LayoutDashboard } from 'lucide-react';
 import { CartProvider } from './context/CartContext';
+import { ReviewsProvider } from './context/ReviewsContext';
 import TopAnnouncementBar from './components/TopAnnouncementBar';
 import Navbar from './components/Navbar';
 import CartDrawer from './components/CartDrawer';
@@ -11,19 +12,24 @@ import HomePage from './pages/HomePage';
 import ShopPage from './pages/ShopPage';
 import ProductDetailsPage from './pages/ProductDetailsPage';
 import ContactPage from './pages/ContactPage';
+import ReviewsPage from './pages/ReviewsPage';
 import AdminDashboard from './pages/AdminDashboard';
 
 const HOLIDAY_MODE = true;
 const SHOW_HOLIDAY_BANNER = true;
 const SHOW_HOLIDAY_SNOW = true;
+const HOLIDAY_SNOW_DURATION_MS = 6000;
 
 function NewYearAtmosphere({
   enabled = true,
   showBanner = true,
   showSnow = true,
+  snowDurationMs = HOLIDAY_SNOW_DURATION_MS,
 }) {
   const [bannerVisible, setBannerVisible] = useState(showBanner);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [snowActive, setSnowActive] = useState(showSnow);
+  const [snowFading, setSnowFading] = useState(false);
   const canvasRef = useRef(null);
 
   useEffect(() => {
@@ -35,7 +41,30 @@ function NewYearAtmosphere({
   }, []);
 
   useEffect(() => {
+    setSnowActive(showSnow);
+    setSnowFading(false);
+
     if (!enabled || !showSnow || reducedMotion) return;
+
+    const fadeDurationMs = 700;
+    const fadeDelayMs = Math.max(0, snowDurationMs - fadeDurationMs);
+
+    const fadeTimer = window.setTimeout(() => {
+      setSnowFading(true);
+    }, fadeDelayMs);
+
+    const hideTimer = window.setTimeout(() => {
+      setSnowActive(false);
+    }, snowDurationMs);
+
+    return () => {
+      window.clearTimeout(fadeTimer);
+      window.clearTimeout(hideTimer);
+    };
+  }, [enabled, showSnow, reducedMotion, snowDurationMs]);
+
+  useEffect(() => {
+    if (!enabled || !showSnow || !snowActive || reducedMotion) return;
 
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -155,7 +184,7 @@ function NewYearAtmosphere({
       window.cancelAnimationFrame(animationFrameId);
       window.removeEventListener('resize', handleResize);
     };
-  }, [enabled, showSnow, reducedMotion]);
+  }, [enabled, showSnow, snowActive, reducedMotion]);
 
   if (!enabled) return null;
 
@@ -183,19 +212,70 @@ function NewYearAtmosphere({
         </div>
       )}
 
-      {showSnow && !reducedMotion && (
+      {showSnow && snowActive && !reducedMotion && (
         <canvas
           ref={canvasRef}
           aria-hidden="true"
-          className="pointer-events-none fixed inset-0 w-screen h-screen z-30"
+          className={`pointer-events-none fixed inset-0 w-screen h-screen z-30 transition-opacity duration-700 ${
+            snowFading ? 'opacity-0' : 'opacity-100'
+          }`}
         />
       )}
     </>
   );
 }
 
+function AdminShell({ children }) {
+  return (
+    <div dir="rtl" className="min-h-screen bg-[#F6F3EC] text-[#112A1E] flex flex-col">
+      <header className="bg-[#112A1E] text-[#F7F3EC] border-b border-[#C89D54]/30 px-4 sm:px-8 py-3.5 sticky top-0 z-40">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <span className="w-9 h-9 rounded-xl bg-[#C89D54]/15 border border-[#C89D54]/40 flex items-center justify-center text-[#C89D54]">
+              <LayoutDashboard className="w-4 h-4" />
+            </span>
+            <div>
+              <p className="text-sm font-extrabold tracking-wide">MAGD WATCHES</p>
+              <p className="text-[11px] text-[#F7F3EC]/70">لوحة الإدارة والتحكم</p>
+            </div>
+          </div>
+
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#FAF7F2] text-[#112A1E] hover:bg-[#C89D54] hover:text-white px-3.5 py-2 text-xs font-extrabold transition-colors"
+          >
+            <span>معاينة المتجر</span>
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+      </header>
+
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-8 py-6">
+        {children}
+      </main>
+    </div>
+  );
+}
+
 function AppLayout() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const isAdminRoute = pathname.startsWith('/admin');
+
+  if (isAdminRoute) {
+    return (
+      <Routes>
+        <Route
+          path="/admin"
+          element={
+            <AdminShell>
+              <AdminDashboard />
+            </AdminShell>
+          }
+        />
+      </Routes>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-white text-[#112A1E]">
@@ -203,6 +283,7 @@ function AppLayout() {
         enabled={HOLIDAY_MODE}
         showBanner={SHOW_HOLIDAY_BANNER}
         showSnow={SHOW_HOLIDAY_SNOW}
+        snowDurationMs={HOLIDAY_SNOW_DURATION_MS}
       />
       <TopAnnouncementBar />
       <Navbar onSearchClick={() => navigate('/shop')} />
@@ -213,8 +294,8 @@ function AppLayout() {
           <Route path="/" element={<HomePage />} />
           <Route path="/shop" element={<ShopPage />} />
           <Route path="/product/:id" element={<ProductDetailsPage />} />
+          <Route path="/reviews" element={<ReviewsPage />} />
           <Route path="/contact" element={<ContactPage />} />
-          <Route path="/admin" element={<AdminDashboard />} />
         </Routes>
       </div>
 
@@ -226,10 +307,12 @@ function AppLayout() {
 
 export default function App() {
   return (
-    <CartProvider>
-      <BrowserRouter>
-        <AppLayout />
-      </BrowserRouter>
-    </CartProvider>
+    <ReviewsProvider>
+      <CartProvider>
+        <BrowserRouter>
+          <AppLayout />
+        </BrowserRouter>
+      </CartProvider>
+    </ReviewsProvider>
   );
 }

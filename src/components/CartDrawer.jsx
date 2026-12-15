@@ -35,6 +35,7 @@ export default function CartDrawer() {
   );
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [customerSecondaryPhone, setCustomerSecondaryPhone] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
 
   useEffect(() => {
@@ -69,12 +70,19 @@ export default function CartDrawer() {
       return `${index + 1}. ${item.name_ar}${codePart} — الكمية: ${qty} — السعر: ${lineTotal} ج.م`;
     });
 
+    const phoneLines = [
+      `الهاتف الأساسي: ${customerPhone.trim() || 'غير محدد'}`,
+      ...(customerSecondaryPhone.trim()
+        ? [`رقم هاتف إضافي: ${customerSecondaryPhone.trim()}`]
+        : []),
+    ];
+
     const messageLines = [
       'مرحباً *MAGD WATCHES* ، أود تأكيد الطلب التالي:',
       '',
       '*بيانات العميل:*',
       `الاسم: ${customerName.trim() || 'غير محدد'}`,
-      `الهاتف: ${customerPhone.trim() || 'غير محدد'}`,
+      ...phoneLines,
       `العنوان: ${customerAddress.trim() || 'غير محدد'}`,
       '',
       '*المنتجات المطلوبة:*',
@@ -90,6 +98,7 @@ export default function CartDrawer() {
     clearCart();
     setCustomerName('');
     setCustomerPhone('');
+    setCustomerSecondaryPhone('');
     setCustomerAddress('');
     setIsCartOpen(false);
   };
@@ -261,19 +270,35 @@ export default function CartDrawer() {
                     />
                   </div>
 
-                  <div>
-                    <label className="flex items-center gap-1.5 text-xs font-bold text-[#112A1E] mb-1">
-                      <Phone className="w-3.5 h-3.5 text-[#B88933]" />
-                      <span>رقم الهاتف *</span>
-                    </label>
-                    <input
-                      type="tel"
-                      required
-                      placeholder="رقم الهاتف"
-                      value={customerPhone}
-                      onChange={(e) => setCustomerPhone(e.target.value)}
-                      className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F2] border border-[#E2D5B8] rounded-xl focus:outline-none focus:border-[#B88933] focus:bg-white"
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="flex items-center gap-1.5 text-xs font-bold text-[#112A1E] mb-1">
+                        <Phone className="w-3.5 h-3.5 text-[#B88933]" />
+                        <span>رقم الهاتف الأساسي *</span>
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        placeholder="رقم الهاتف الأساسي"
+                        value={customerPhone}
+                        onChange={(e) => setCustomerPhone(e.target.value)}
+                        className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F2] border border-[#E2D5B8] rounded-xl focus:outline-none focus:border-[#B88933] focus:bg-white"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="flex items-center gap-1.5 text-xs font-bold text-[#112A1E] mb-1">
+                        <Phone className="w-3.5 h-3.5 text-[#B88933]" />
+                        <span>رقم هاتف إضافي</span>
+                      </label>
+                      <input
+                        type="tel"
+                        placeholder="رقم هاتف إضافي"
+                        value={customerSecondaryPhone}
+                        onChange={(e) => setCustomerSecondaryPhone(e.target.value)}
+                        className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F2] border border-[#E2D5B8] rounded-xl focus:outline-none focus:border-[#B88933] focus:bg-white"
+                      />
+                    </div>
                   </div>
 
                   <div>

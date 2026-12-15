@@ -11,9 +11,15 @@ import {
   X,
   Search,
   Layers,
+  MessageSquareQuote,
+  Eye,
+  EyeOff,
+  Unlock,
+  Star,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { categories } from '../data/categories';
+import { useReviews } from '../context/ReviewsContext';
 
 const INITIAL_EXTRA_ITEM = {
   url: '',
@@ -71,6 +77,15 @@ const normalizeGalleryItem = (item) => {
 };
 
 export default function AdminDashboard() {
+  const {
+    settings: reviewSettings,
+    reviews,
+    toggleSectionVisible,
+    toggleFormOpen,
+    toggleReviewApproval,
+    deleteReview,
+  } = useReviews();
+
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
 
@@ -576,6 +591,152 @@ export default function AdminDashboard() {
             <span>تسجيل الخروج</span>
           </button>
         </div>
+
+        {/* قسم التحكم في آراء العملاء وفتح/قفل الفورم */}
+        <section className="bg-white border border-[#E6DEC8] rounded-3xl p-6 sm:p-8 space-y-5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#F3EEE4]">
+            <div className="flex items-center gap-3">
+              <span className="w-10 h-10 rounded-xl bg-[#FAF7F2] border border-[#E2D5B8] text-[#B88933] flex items-center justify-center shrink-0">
+                <MessageSquareQuote className="w-5 h-5" />
+              </span>
+              <div>
+                <h2 className="text-lg font-extrabold text-[#112A1E]">
+                  إدارة آراء العملاء والتحكم في الفورم
+                </h2>
+                <p className="text-xs text-[#4A5D53] mt-0.5">
+                  إظهار أو إخفاء القسم في المتجر وفتح أو قفل فورم التقييمات في الوقت المناسب
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={toggleSectionVisible}
+                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-extrabold border transition-colors cursor-pointer ${
+                  reviewSettings.isSectionVisible
+                    ? 'bg-[#112A1E] text-white border-[#112A1E]'
+                    : 'bg-[#FAF7F2] text-[#112A1E] border-[#E2D5B8] hover:border-[#B88933]'
+                }`}
+              >
+                {reviewSettings.isSectionVisible ? (
+                  <>
+                    <Eye className="w-4 h-4 text-[#C89D54]" />
+                    <span>القسم ظاهر في الموقع</span>
+                  </>
+                ) : (
+                  <>
+                    <EyeOff className="w-4 h-4 text-red-600" />
+                    <span>القسم مخفي من الموقع</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleFormOpen}
+                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-extrabold border transition-colors cursor-pointer ${
+                  reviewSettings.isFormOpen
+                    ? 'bg-emerald-700 text-white border-emerald-700'
+                    : 'bg-amber-600 text-white border-amber-600'
+                }`}
+              >
+                {reviewSettings.isFormOpen ? (
+                  <>
+                    <Unlock className="w-4 h-4" />
+                    <span>فورم الآراء مفتوح</span>
+                  </>
+                ) : (
+                  <>
+                    <Lock className="w-4 h-4" />
+                    <span>فورم الآراء مغلق</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {reviews.length === 0 ? (
+            <p className="text-xs text-[#5C6F64] text-center py-4">
+              لا توجد آراء مسجلة من العملاء حتى الآن.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {reviews.map((rev) => (
+                <div
+                  key={rev.id}
+                  className="bg-[#FAF7F2] border border-[#E6DEC8] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1.5 text-right">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-extrabold text-sm text-[#112A1E]">
+                        {rev.customerName}
+                      </span>
+                      {rev.city && (
+                        <span className="text-xs text-[#5C6F64]">• {rev.city}</span>
+                      )}
+                      {rev.watchName && (
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-white border border-[#E2D5B8] text-[#9E7322]">
+                          {rev.watchName}
+                        </span>
+                      )}
+                      <span
+                        className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                          rev.isApproved
+                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                            : 'bg-amber-50 text-amber-800 border border-amber-200'
+                        }`}
+                      >
+                        {rev.isApproved ? 'منشور في الموقع' : 'بانتظار الموافقة'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                      {Array.from({ length: 5 }).map((_, i) => (
+                        <Star
+                          key={i}
+                          className={`w-3.5 h-3.5 ${
+                            i < rev.rating
+                              ? 'fill-[#C89D54] text-[#C89D54]'
+                              : 'text-gray-300'
+                          }`}
+                        />
+                      ))}
+                    </div>
+
+                    <p className="text-xs sm:text-sm text-[#2C3E35] leading-relaxed">
+                      {rev.comment}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => toggleReviewApproval(rev.id)}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                        rev.isApproved
+                          ? 'bg-white text-[#112A1E] border-[#E2D5B8] hover:bg-amber-50'
+                          : 'bg-[#112A1E] text-white border-[#112A1E] hover:bg-[#B88933]'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>{rev.isApproved ? 'إخفاء من الموقع' : 'نشر في الموقع'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => deleteReview(rev.id)}
+                      className="p-2 rounded-xl bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 transition-colors cursor-pointer"
+                      title="حذف الرأي"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
 
         {feedback && (
           <div className="flex items-center justify-between gap-3 bg-white border border-[#C89D54] rounded-2xl px-5 py-3.5 text-sm font-bold text-[#112A1E]">
@@ -1099,7 +1260,7 @@ export default function AdminDashboard() {
                 >
                   <span>{cat}</span>
                   <span
-                    className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] ${
                       active ? 'bg-white/20 text-white' : 'bg-white text-[#9E7322]'
                     }`}
                   >

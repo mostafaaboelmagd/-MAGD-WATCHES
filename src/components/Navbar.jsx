@@ -2,10 +2,12 @@ import { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { ShoppingBag, Search, Menu, X, ChevronDown, ChevronUp } from 'lucide-react';
 import { useCart } from '../context/CartContext';
+import { useReviews } from '../context/ReviewsContext';
 import { categories } from '../data/categories';
 
 export default function Navbar({ onSearchClick }) {
   const { totalItems, setIsCartOpen } = useCart();
+  const { settings: reviewSettings } = useReviews();
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
 
@@ -33,7 +35,9 @@ export default function Navbar({ onSearchClick }) {
   };
 
   const isShopActive = pathname === '/shop' && !search.includes('filter=');
+  const isReviewsActive = pathname === '/reviews';
   const isContactActive = pathname === '/contact';
+  const showReviewsLink = Boolean(reviewSettings?.isSectionVisible);
 
   const navItemClass = (active) =>
     `group/nav relative py-1.5 transition-colors duration-200 whitespace-nowrap ${
@@ -80,7 +84,7 @@ export default function Navbar({ onSearchClick }) {
           </Link>
         </div>
 
-        {/* الوسط: روابط التنقل + قائمة تسوق المنسدلة + اتصل بنا */}
+        {/* الوسط: روابط التنقل + قائمة تسوق المنسدلة + آراء العملاء + اتصل بنا */}
         <nav className="hidden lg:flex items-center gap-7 text-[13px] font-medium">
           <Link to="/" className={navItemClass(isLinkActive('/'))}>
             <span>الرئيسية</span>
@@ -186,6 +190,17 @@ export default function Navbar({ onSearchClick }) {
               </div>
             )}
           </div>
+
+          {showReviewsLink && (
+            <Link to="/reviews" className={navItemClass(isReviewsActive)}>
+              <span>آراء العملاء</span>
+              <span
+                className={`absolute bottom-0 right-0 left-0 h-[1.5px] bg-[#B88933] transition-transform duration-200 origin-right ${
+                  isReviewsActive ? 'scale-x-100' : 'scale-x-0 group-hover/nav:scale-x-100'
+                }`}
+              />
+            </Link>
+          )}
 
           <Link to="/contact" className={navItemClass(isContactActive)}>
             <span>اتصل بنا</span>
@@ -314,6 +329,20 @@ export default function Navbar({ onSearchClick }) {
               </div>
             )}
           </div>
+
+          {showReviewsLink && (
+            <Link
+              to="/reviews"
+              onClick={() => setMobileMenuOpen(false)}
+              className={`block py-2 transition-colors ${
+                isReviewsActive
+                  ? 'text-[#B88933] font-semibold'
+                  : 'hover:text-[#B88933]'
+              }`}
+            >
+              آراء العملاء
+            </Link>
+          )}
 
           <Link
             to="/contact"

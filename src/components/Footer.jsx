@@ -89,7 +89,7 @@ const SOCIAL_LINKS = [
 
   {
     name: 'واتساب',
-    href: 'https://wa.me/201063428650',
+    href: 'https://wa.me/201039582393',
     icon: MessageCircle,
   },
 ];
