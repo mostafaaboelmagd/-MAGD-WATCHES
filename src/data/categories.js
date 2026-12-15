@@ -10,19 +10,14 @@ export const categories = [
     image: '/women-watch.png',
   },
   {
-    id: 'classic',
-    title: 'كلاسيك',
-    image: '/classic-watch.png', 
-  },
-  {
     id: 'sport',
     title: 'سبورت',
     image: '/sport-watch.png',
   },
   {
     id: 'leather',
-    title: 'سوار جلد',
-    image: '/leather-watch.png',
+    title: 'اساور',
+    image: '/image.png',
   },
   {
     id: 'sets',

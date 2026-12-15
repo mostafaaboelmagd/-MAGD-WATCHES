@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import {
   ShoppingBag,
   Eye,
@@ -12,6 +14,8 @@ import {
   Check,
 } from 'lucide-react';
 import { useCart } from '../context/CartContext';
+
+gsap.registerPlugin(ScrollTrigger);
 
 const QUICK_POLICIES = [
   { icon: Truck, label: 'توصيل من 4 إلى 10 أيام' },
@@ -26,7 +30,68 @@ export default function ProductCard({ product, onSelectProduct }) {
   const [selectedThumbIndex, setSelectedThumbIndex] = useState(0);
   const [modalImage, setModalImage] = useState(product.image_url);
   const [justAdded, setJustAdded] = useState(false);
+
   const addedTimerRef = useRef(null);
+  const cardRef = useRef(null);
+  const imgRef = useRef(null);
+  const moveCardY = useRef(null);
+  const scaleImg = useRef(null);
+
+  useEffect(() => {
+    const ctx = gsap.context(() => {
+      moveCardY.current = gsap.quickTo(cardRef.current, 'y', {
+        duration: 0.25,
+        ease: 'power2.out',
+      });
+
+      if (imgRef.current) {
+        scaleImg.current = gsap.quickTo(imgRef.current, 'scale', {
+          duration: 0.35,
+          ease: 'power2.out',
+        });
+      }
+
+      gsap.from(cardRef.current, {
+        opacity: 0,
+        y: 18,
+        duration: 0.55,
+        ease: 'power2.out',
+        clearProps: 'opacity,transform',
+        scrollTrigger: {
+          trigger: cardRef.current,
+          start: 'top 90%',
+          once: true,
+        },
+      });
+
+      if (imgRef.current) {
+        gsap.from(imgRef.current, {
+          opacity: 0.8,
+          scale: 0.97,
+          duration: 0.6,
+          ease: 'power2.out',
+          clearProps: 'opacity,transform',
+          scrollTrigger: {
+            trigger: cardRef.current,
+            start: 'top 90%',
+            once: true,
+          },
+        });
+      }
+    }, cardRef);
+
+    return () => ctx.revert();
+  }, []);
+
+  const handleCardMouseEnter = () => {
+    moveCardY.current?.(-4);
+    scaleImg.current?.(1.04);
+  };
+
+  const handleCardMouseLeave = () => {
+    moveCardY.current?.(0);
+    scaleImg.current?.(1);
+  };
 
   useEffect(() => {
     return () => {
@@ -193,12 +258,11 @@ export default function ProductCard({ product, onSelectProduct }) {
 
   return (
     <>
-      <motion.div
-        initial={{ opacity: 0, y: 18 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true }}
-        transition={{ duration: 0.45 }}
-        className="group bg-[#FAF7F2]/60 rounded-3xl border border-[#E6DEC8] hover:border-[#C89D54] p-3.5 shadow-2xs hover:shadow-lg transition-all duration-300 flex flex-col justify-between gap-3"
+      <div
+        ref={cardRef}
+        onMouseEnter={handleCardMouseEnter}
+        onMouseLeave={handleCardMouseLeave}
+        className="group bg-[#FAF7F2]/60 rounded-3xl border border-[#E6DEC8] hover:border-[#C89D54] p-3.5 shadow-2xs hover:shadow-lg transition-shadow duration-300 flex flex-col justify-between gap-3"
       >
         <div className="space-y-3">
           {/* الإطار العلوي: الصورة الرئيسية + الأسهم + شريط الصور المصغرة */}
@@ -211,9 +275,10 @@ export default function ProductCard({ product, onSelectProduct }) {
                 title="عرض التفاصيل الكاملة"
               >
                 <img
+                  ref={imgRef}
                   src={currentMedia.url || product.image_url}
                   alt={currentMedia.name_ar}
-                  className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
+                  className="w-full h-full object-cover"
                 />
               </button>
 
@@ -377,7 +442,7 @@ export default function ProductCard({ product, onSelectProduct }) {
             )}
           </button>
         </div>
-      </motion.div>
+      </div>
 
       {/* نافذة التفاصيل الكاملة في نفس الصفحة */}
       <AnimatePresence>
