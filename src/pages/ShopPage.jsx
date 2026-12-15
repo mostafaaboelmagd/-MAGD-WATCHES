@@ -39,11 +39,17 @@ export default function ShopPage() {
     fetchAll();
   }, [selectedCategory, filterParam]);
 
-  const filteredProducts = products.filter(
-    (item) =>
-      item.name_ar?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.name_en?.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const q = searchQuery.trim().toLowerCase();
+
+  const filteredProducts = products.filter((item) => {
+    if (!q) return true;
+
+    return (
+      (item.product_code || '').toLowerCase().includes(q) ||
+      (item.name_ar || '').toLowerCase().includes(q) ||
+      (item.name_en || '').toLowerCase().includes(q)
+    );
+  });
 
   const handleCategoryChange = (catTitle) => {
     const next = new URLSearchParams(searchParams);
@@ -81,7 +87,7 @@ export default function ShopPage() {
             <Search className="w-4 h-4 text-[#B88933] absolute right-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="ابحث باسم الساعة..."
+              placeholder="ابحث بالكود أو اسم الساعة..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pr-10 pl-4 py-2.5 bg-white border border-[#E2D5B8] rounded-xl text-sm focus:outline-none focus:border-[#B88933]"
