@@ -37,6 +37,83 @@ export default function ProductCard({ product, onSelectProduct }) {
   const moveCardY = useRef(null);
   const scaleImg = useRef(null);
 
+  const baseInStock = product.in_stock !== false;
+
+  const mediaItems = useMemo(() => {
+    const baseSpecs = product.specs_text || product.description || product.specs || '';
+    const mainItem = {
+      url: product.image_url,
+      name_ar: product.name_ar,
+      name_en: product.name_en,
+      price: product.price,
+      old_price: product.old_price,
+      has_discount: product.has_discount,
+      product_code: product.product_code,
+      specs_text: baseSpecs,
+      in_stock: baseInStock,
+    };
+
+    const extraList = Array.isArray(product.gallery_images)
+      ? product.gallery_images
+          .map((item) => {
+            if (!item) return null;
+            if (typeof item === 'string') {
+              return {
+                ...mainItem,
+                url: item,
+              };
+            }
+            if (typeof item === 'object' && item.url) {
+              const itemInStock =
+                typeof item.in_stock === 'boolean'
+                  ? item.in_stock
+                  : typeof item.out_of_stock === 'boolean'
+                  ? !item.out_of_stock
+                  : baseInStock;
+
+              return {
+                url: item.url,
+                name_ar: item.name_ar || product.name_ar,
+                name_en: item.name_en ?? product.name_en,
+                price: item.price ?? product.price,
+                old_price: item.old_price ?? product.old_price,
+                has_discount: item.has_discount ?? product.has_discount,
+                product_code: item.product_code || product.product_code,
+                specs_text: item.specs_text || item.description || baseSpecs,
+                in_stock: itemInStock,
+              };
+            }
+            return null;
+          })
+          .filter(Boolean)
+      : [];
+
+    const combined = [mainItem, ...extraList];
+    return combined.filter(
+      (entry, idx, arr) =>
+        Boolean(entry.url) && arr.findIndex((x) => x.url === entry.url) === idx
+    );
+  }, [product, baseInStock]);
+
+  useEffect(() => {
+    setSelectedThumbIndex(0);
+    setModalImage(product.image_url);
+  }, [product.id, product.image_url]);
+
+  const currentMedia = mediaItems[selectedThumbIndex] || {
+    url: product.image_url,
+    name_ar: product.name_ar,
+    name_en: product.name_en,
+    price: product.price,
+    old_price: product.old_price,
+    has_discount: product.has_discount,
+    product_code: product.product_code,
+    specs_text: product.specs_text || product.description || product.specs || '',
+    in_stock: baseInStock,
+  };
+
+  const isOutOfStock = currentMedia.in_stock === false;
+
   useEffect(() => {
     const ctx = gsap.context(() => {
       moveCardY.current = gsap.quickTo(cardRef.current, 'y', {
@@ -85,7 +162,9 @@ export default function ProductCard({ product, onSelectProduct }) {
 
   const handleCardMouseEnter = () => {
     moveCardY.current?.(-4);
-    scaleImg.current?.(1.04);
+    if (!isOutOfStock) {
+      scaleImg.current?.(1.04);
+    }
   };
 
   const handleCardMouseLeave = () => {
@@ -99,83 +178,24 @@ export default function ProductCard({ product, onSelectProduct }) {
     };
   }, []);
 
-  const mediaItems = useMemo(() => {
-    const baseSpecs = product.specs_text || product.description || product.specs || '';
-    const mainItem = {
-      url: product.image_url,
-      name_ar: product.name_ar,
-      name_en: product.name_en,
-      price: product.price,
-      old_price: product.old_price,
-      has_discount: product.has_discount,
-      product_code: product.product_code,
-      specs_text: baseSpecs,
-    };
-
-    const extraList = Array.isArray(product.gallery_images)
-      ? product.gallery_images
-          .map((item) => {
-            if (!item) return null;
-            if (typeof item === 'string') {
-              return {
-                ...mainItem,
-                url: item,
-              };
-            }
-            if (typeof item === 'object' && item.url) {
-              return {
-                url: item.url,
-                name_ar: item.name_ar || product.name_ar,
-                name_en: item.name_en ?? product.name_en,
-                price: item.price ?? product.price,
-                old_price: item.old_price ?? product.old_price,
-                has_discount: item.has_discount ?? product.has_discount,
-                product_code: item.product_code || product.product_code,
-                specs_text: item.specs_text || item.description || baseSpecs,
-              };
-            }
-            return null;
-          })
-          .filter(Boolean)
-      : [];
-
-    const combined = [mainItem, ...extraList];
-    return combined.filter(
-      (entry, idx, arr) =>
-        Boolean(entry.url) && arr.findIndex((x) => x.url === entry.url) === idx
-    );
-  }, [product]);
-
-  useEffect(() => {
-    setSelectedThumbIndex(0);
-    setModalImage(product.image_url);
-  }, [product.id, product.image_url]);
-
-  const currentMedia = mediaItems[selectedThumbIndex] || {
-    url: product.image_url,
-    name_ar: product.name_ar,
-    name_en: product.name_en,
-    price: product.price,
-    old_price: product.old_price,
-    has_discount: product.has_discount,
-    product_code: product.product_code,
-    specs_text: product.specs_text || product.description || product.specs || '',
+  const handleSelectMedia = (idx) => {
+    setSelectedThumbIndex(idx);
+    setModalImage(mediaItems[idx]?.url || product.image_url);
+    setJustAdded(false);
   };
 
   const handleNextImage = (e) => {
     if (e) e.stopPropagation();
     if (mediaItems.length <= 1) return;
     const nextIdx = (selectedThumbIndex + 1) % mediaItems.length;
-    setSelectedThumbIndex(nextIdx);
-    setModalImage(mediaItems[nextIdx].url);
+    handleSelectMedia(nextIdx);
   };
 
   const handlePrevImage = (e) => {
     if (e) e.stopPropagation();
     if (mediaItems.length <= 1) return;
     const prevIdx = (selectedThumbIndex - 1 + mediaItems.length) % mediaItems.length;
-    setSelectedThumbIndex(prevIdx);
-    setModalImage(mediaItems[prevIdx].url);
+    handleSelectMedia(prevIdx);
   };
 
   const discountPercent =
@@ -202,6 +222,7 @@ export default function ProductCard({ product, onSelectProduct }) {
         old_price: currentMedia.old_price,
         product_code: currentMedia.product_code,
         specs_text: currentMedia.specs_text,
+        in_stock: !isOutOfStock,
       });
     } else {
       setIsModalOpen(true);
@@ -237,6 +258,7 @@ export default function ProductCard({ product, onSelectProduct }) {
     old_price: currentMedia.old_price,
     product_code: currentMedia.product_code,
     specs_text: currentMedia.specs_text,
+    in_stock: !isOutOfStock,
   };
 
   const handleAddProduct = (e) => {
@@ -244,7 +266,7 @@ export default function ProductCard({ product, onSelectProduct }) {
       e.preventDefault();
       e.stopPropagation();
     }
-    if (product.in_stock === false) return;
+    if (isOutOfStock) return;
     setIsModalOpen(false);
     addToCart(activeProductForCart);
     setJustAdded(true);
@@ -262,7 +284,11 @@ export default function ProductCard({ product, onSelectProduct }) {
         ref={cardRef}
         onMouseEnter={handleCardMouseEnter}
         onMouseLeave={handleCardMouseLeave}
-        className="group bg-[#FAF7F2]/60 rounded-3xl border border-[#E6DEC8] hover:border-[#C89D54] p-3.5 shadow-2xs hover:shadow-lg transition-shadow duration-300 flex flex-col justify-between gap-3"
+        className={`group rounded-3xl border p-3.5 shadow-2xs transition-shadow duration-300 flex flex-col justify-between gap-3 ${
+          isOutOfStock
+            ? 'bg-[#FAF7F2]/40 border-[#E6DEC8]/80'
+            : 'bg-[#FAF7F2]/60 border-[#E6DEC8] hover:border-[#C89D54] hover:shadow-lg'
+        }`}
       >
         <div className="space-y-3">
           {/* الإطار العلوي: الصورة الرئيسية + الأسهم + شريط الصور المصغرة */}
@@ -278,11 +304,21 @@ export default function ProductCard({ product, onSelectProduct }) {
                   ref={imgRef}
                   src={currentMedia.url || product.image_url}
                   alt={currentMedia.name_ar}
-                  className="w-full h-full object-cover"
+                  className={`w-full h-full object-cover transition-opacity duration-300 ${
+                    isOutOfStock ? 'opacity-60 grayscale-[40%]' : ''
+                  }`}
                 />
               </button>
 
-              {discountPercent && (
+              {isOutOfStock && (
+                <div className="pointer-events-none absolute inset-0 bg-[#112A1E]/25 flex items-center justify-center z-10">
+                  <span className="bg-[#112A1E] text-[#FAF7F2] text-xs font-extrabold px-4 py-1.5 rounded-full border border-[#C89D54] shadow-md">
+                    نفذت الكمية
+                  </span>
+                </div>
+              )}
+
+              {discountPercent && !isOutOfStock && (
                 <span className="absolute top-3 right-3 z-10 bg-[#112A1E] text-[#F7F3EC] text-xs font-bold px-2.5 py-1 rounded-full">
                   خصم {discountPercent}%
                 </span>
@@ -290,7 +326,7 @@ export default function ProductCard({ product, onSelectProduct }) {
 
               {/* رسالة تأكيد الإضافة فوق الكارت */}
               <AnimatePresence>
-                {justAdded && (
+                {justAdded && !isOutOfStock && (
                   <motion.div
                     initial={{ opacity: 0, y: -8 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -311,7 +347,7 @@ export default function ProductCard({ product, onSelectProduct }) {
                     type="button"
                     onClick={handlePrevImage}
                     aria-label="الصورة السابقة"
-                    className="w-8 h-8 rounded-full bg-white/90 hover:bg-white text-[#112A1E] hover:text-[#B88933] border border-[#E6DEC8] shadow-xs flex items-center justify-center absolute right-2.5 top-1/2 -translate-y-1/2 z-10 transition-colors cursor-pointer"
+                    className="w-8 h-8 rounded-full bg-white/90 hover:bg-white text-[#112A1E] hover:text-[#B88933] border border-[#E6DEC8] shadow-xs flex items-center justify-center absolute right-2.5 top-1/2 -translate-y-1/2 z-20 transition-colors cursor-pointer"
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
@@ -319,7 +355,7 @@ export default function ProductCard({ product, onSelectProduct }) {
                     type="button"
                     onClick={handleNextImage}
                     aria-label="الصورة التالية"
-                    className="w-8 h-8 rounded-full bg-white/90 hover:bg-white text-[#112A1E] hover:text-[#B88933] border border-[#E6DEC8] shadow-xs flex items-center justify-center absolute left-2.5 top-1/2 -translate-y-1/2 z-10 transition-colors cursor-pointer"
+                    className="w-8 h-8 rounded-full bg-white/90 hover:bg-white text-[#112A1E] hover:text-[#B88933] border border-[#E6DEC8] shadow-xs flex items-center justify-center absolute left-2.5 top-1/2 -translate-y-1/2 z-20 transition-colors cursor-pointer"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
@@ -329,7 +365,7 @@ export default function ProductCard({ product, onSelectProduct }) {
               <button
                 type="button"
                 onClick={handleOpenDetails}
-                className="absolute bottom-3 left-3 z-10 w-9 h-9 rounded-full bg-white/95 text-[#112A1E] hover:text-[#B88933] flex items-center justify-center shadow-sm opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity cursor-pointer"
+                className="absolute bottom-3 left-3 z-20 w-9 h-9 rounded-full bg-white/95 text-[#112A1E] hover:text-[#B88933] flex items-center justify-center shadow-sm opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity cursor-pointer"
                 title="عرض التفاصيل الكاملة"
               >
                 <Eye className="w-4 h-4" />
@@ -341,25 +377,25 @@ export default function ProductCard({ product, onSelectProduct }) {
               <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
                 {mediaItems.map((item, idx) => {
                   const isSelected = idx === selectedThumbIndex;
+                  const itemSoldOut = item.in_stock === false;
                   return (
                     <button
                       key={`${item.url}-${idx}`}
                       type="button"
-                      onClick={() => {
-                        setSelectedThumbIndex(idx);
-                        setModalImage(item.url);
-                      }}
-                      className={`w-12 h-12 rounded-xl overflow-hidden border-2 shrink-0 transition-all cursor-pointer bg-[#FAF7F2] ${
+                      onClick={() => handleSelectMedia(idx)}
+                      className={`relative w-12 h-12 rounded-xl overflow-hidden border-2 shrink-0 transition-all cursor-pointer bg-[#FAF7F2] ${
                         isSelected
                           ? 'border-[#B88933] shadow-xs scale-[1.02]'
                           : 'border-transparent opacity-75 hover:opacity-100 hover:border-[#E2D5B8]'
                       }`}
-                      title={item.name_ar}
+                      title={itemSoldOut ? `${item.name_ar} (نفذت الكمية)` : item.name_ar}
                     >
                       <img
                         src={item.url}
                         alt={`${item.name_ar} ${idx + 1}`}
-                        className="w-full h-full object-cover"
+                        className={`w-full h-full object-cover ${
+                          itemSoldOut ? 'opacity-55 grayscale-[45%]' : ''
+                        }`}
                       />
                     </button>
                   );
@@ -422,14 +458,18 @@ export default function ProductCard({ product, onSelectProduct }) {
           <button
             type="button"
             onClick={handleAddProduct}
-            disabled={product.in_stock === false}
-            className={`inline-flex items-center gap-1.5 disabled:bg-gray-300 text-white text-xs font-bold px-3.5 py-2 rounded-xl transition-colors cursor-pointer shrink-0 ${
-              justAdded
-                ? 'bg-[#B88933] hover:bg-[#9E7322]'
-                : 'bg-[#112A1E] hover:bg-[#B88933]'
+            disabled={isOutOfStock}
+            className={`inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-xl transition-colors shrink-0 ${
+              isOutOfStock
+                ? 'bg-[#E6DEC8] text-[#5C6F64] cursor-not-allowed'
+                : justAdded
+                ? 'bg-[#B88933] hover:bg-[#9E7322] text-white cursor-pointer'
+                : 'bg-[#112A1E] hover:bg-[#B88933] text-white cursor-pointer'
             }`}
           >
-            {justAdded ? (
+            {isOutOfStock ? (
+              <span>نفذت الكمية</span>
+            ) : justAdded ? (
               <>
                 <Check className="w-3.5 h-3.5" />
                 <span>تم الإضافة</span>
@@ -437,7 +477,7 @@ export default function ProductCard({ product, onSelectProduct }) {
             ) : (
               <>
                 <ShoppingBag className="w-3.5 h-3.5" />
-                <span>{product.in_stock === false ? 'نفذت' : 'أضف للسلة'}</span>
+                <span>أضف للسلة</span>
               </>
             )}
           </button>
@@ -498,9 +538,17 @@ export default function ProductCard({ product, onSelectProduct }) {
                       <h2 className="text-lg sm:text-xl font-extrabold text-[#112A1E] leading-snug">
                         {currentMedia.name_ar}
                       </h2>
-                      <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-800">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-[#B88933]" />
-                        <span>{product.in_stock !== false ? 'متوفرة' : 'نفذت'}</span>
+                      <span
+                        className={`inline-flex items-center gap-1 text-xs font-bold ${
+                          isOutOfStock ? 'text-amber-800' : 'text-emerald-800'
+                        }`}
+                      >
+                        <CheckCircle2
+                          className={`w-3.5 h-3.5 ${
+                            isOutOfStock ? 'text-amber-700' : 'text-[#B88933]'
+                          }`}
+                        />
+                        <span>{isOutOfStock ? 'نفذت الكمية' : 'متوفرة'}</span>
                       </span>
                     </div>
 
@@ -526,14 +574,18 @@ export default function ProductCard({ product, onSelectProduct }) {
                       <button
                         type="button"
                         onClick={handleAddProduct}
-                        disabled={product.in_stock === false}
-                        className={`inline-flex items-center justify-center gap-1.5 disabled:bg-gray-300 text-white py-2.5 px-4 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                          justAdded
-                            ? 'bg-[#B88933] hover:bg-[#9E7322]'
-                            : 'bg-[#112A1E] hover:bg-[#B88933]'
+                        disabled={isOutOfStock}
+                        className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl text-xs font-bold transition-colors ${
+                          isOutOfStock
+                            ? 'bg-[#E6DEC8] text-[#5C6F64] cursor-not-allowed'
+                            : justAdded
+                            ? 'bg-[#B88933] hover:bg-[#9E7322] text-white cursor-pointer'
+                            : 'bg-[#112A1E] hover:bg-[#B88933] text-white cursor-pointer'
                         }`}
                       >
-                        {justAdded ? (
+                        {isOutOfStock ? (
+                          <span>نفذت الكمية</span>
+                        ) : justAdded ? (
                           <>
                             <Check className="w-4 h-4" />
                             <span>تم الإضافة إلى السلة</span>
@@ -541,9 +593,7 @@ export default function ProductCard({ product, onSelectProduct }) {
                         ) : (
                           <>
                             <ShoppingBag className="w-4 h-4" />
-                            <span>
-                              {product.in_stock === false ? 'نفذت الكمية' : 'إضافة إلى السلة'}
-                            </span>
+                            <span>إضافة إلى السلة</span>
                           </>
                         )}
                       </button>
@@ -630,7 +680,9 @@ export default function ProductCard({ product, onSelectProduct }) {
                     <img
                       src={modalImage || currentMedia.url || product.image_url}
                       alt={currentMedia.name_ar}
-                      className="w-full h-full object-cover rounded-xl"
+                      className={`w-full h-full object-cover rounded-xl ${
+                        isOutOfStock ? 'opacity-70 grayscale-[35%]' : ''
+                      }`}
                     />
 
                     {mediaItems.length > 1 && (
@@ -661,10 +713,7 @@ export default function ProductCard({ product, onSelectProduct }) {
                         <button
                           key={`modal-${item.url}-${idx}`}
                           type="button"
-                          onClick={() => {
-                            setSelectedThumbIndex(idx);
-                            setModalImage(item.url);
-                          }}
+                          onClick={() => handleSelectMedia(idx)}
                           className={`w-12 h-12 rounded-lg overflow-hidden border shrink-0 transition-all cursor-pointer ${
                             (modalImage || currentMedia.url) === item.url
                               ? 'border-[#B88933] ring-1 ring-[#B88933]'
@@ -674,7 +723,9 @@ export default function ProductCard({ product, onSelectProduct }) {
                           <img
                             src={item.url}
                             alt={`${item.name_ar} - ${idx + 1}`}
-                            className="w-full h-full object-cover"
+                            className={`w-full h-full object-cover ${
+                              item.in_stock === false ? 'opacity-60 grayscale-[40%]' : ''
+                            }`}
                           />
                         </button>
                       ))}

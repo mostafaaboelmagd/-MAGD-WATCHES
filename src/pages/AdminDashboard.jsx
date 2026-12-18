@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState } from "react";
 import {
   Plus,
   Trash2,
@@ -17,64 +17,73 @@ import {
   Unlock,
   Star,
   Package,
-} from 'lucide-react';
-import { supabase } from '../lib/supabase';
-import { categories } from '../data/categories';
-import { useReviews } from '../context/ReviewsContext';
+} from "lucide-react";
+import { supabase } from "../lib/supabase";
+import { categories } from "../data/categories";
+import { useReviews } from "../context/ReviewsContext";
 
 const INITIAL_EXTRA_ITEM = {
-  url: '',
-  name_ar: '',
-  product_code: '',
-  price: '',
-  old_price: '',
+  url: "",
+  name_ar: "",
+  product_code: "",
+  price: "",
+  old_price: "",
   has_discount: false,
-  specs_text: '',
+  specs_text: "",
+  in_stock: true,
 };
 
 const INITIAL_FORM = {
-  product_code: '',
-  name_ar: '',
-  name_en: '',
-  category: categories[0]?.title || 'ساعات رجالي',
-  price: '',
+  product_code: "",
+  name_ar: "",
+  name_en: "",
+  category: categories[0]?.title || "ساعات رجالي",
+  price: "",
   has_discount: false,
-  old_price: '',
-  image_url: '',
+  old_price: "",
+  image_url: "",
   gallery_images: [],
   extra_draft: INITIAL_EXTRA_ITEM,
-  specs_text: '',
+  specs_text: "",
   is_best_seller: false,
   is_new_arrival: true,
   in_stock: true,
 };
 
-const normalizeGalleryItem = (item) => {
+const normalizeGalleryItem = (item, fallbackInStock = true) => {
   if (!item) return null;
-  if (typeof item === 'string') {
+
+  if (typeof item === "string") {
     return {
       url: item,
-      name_ar: '',
-      product_code: '',
-      price: '',
-      old_price: '',
+      name_ar: "",
+      product_code: "",
+      price: "",
+      old_price: "",
       has_discount: false,
-      specs_text: '',
+      specs_text: "",
+      in_stock: fallbackInStock,
     };
   }
-  if (typeof item === 'object' && item.url) {
-    return {
-      url: item.url,
-      name_ar: item.name_ar || '',
-      product_code: item.product_code || '',
-      price: item.price !== undefined && item.price !== null ? String(item.price) : '',
-      old_price:
-        item.old_price !== undefined && item.old_price !== null ? String(item.old_price) : '',
-      has_discount: Boolean(item.has_discount),
-      specs_text: item.specs_text || item.description || '',
-    };
-  }
-  return null;
+
+  const itemInStock =
+    typeof item.in_stock === "boolean"
+      ? item.in_stock
+      : typeof item.out_of_stock === "boolean"
+        ? !item.out_of_stock
+        : fallbackInStock;
+
+  return {
+    ...item,
+    url: item.url || "",
+    name_ar: item.name_ar || "",
+    product_code: item.product_code || "",
+    price: item.price ?? "",
+    old_price: item.old_price ?? "",
+    has_discount: Boolean(item.has_discount),
+    specs_text: item.specs_text || item.description || "",
+    in_stock: itemInStock,
+  };
 };
 
 export default function AdminDashboard() {
@@ -89,25 +98,107 @@ export default function AdminDashboard() {
 
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('products'); // 'products' | 'reviews'
+  const [activeTab, setActiveTab] = useState("products"); // 'products' | 'reviews'
 
   // بيانات تسجيل الدخول
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [loginError, setLoginError] = useState('');
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loginError, setLoginError] = useState("");
   const [submittingAuth, setSubmittingAuth] = useState(false);
 
   // بيانات المنتجات
   const [products, setProducts] = useState([]);
+  const [expandedGalleryId, setExpandedGalleryId] = useState(null);
   const [loadingProducts, setLoadingProducts] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('الكل');
+  const [searchQuery, setSearchQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("الكل");
   const [form, setForm] = useState(INITIAL_FORM);
   const [editingId, setEditingId] = useState(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadingExtraImages, setUploadingExtraImages] = useState(false);
   const [savingProduct, setSavingProduct] = useState(false);
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState("");
+
+  const toggleGalleryEditor = (productId) => {
+    setExpandedGalleryId((prev) => (prev === productId ? null : productId));
+  };
+
+  const handleToggleProductStock = async (product) => {
+    const nextStock = product.in_stock === false ? true : false;
+
+    const { error } = await supabase
+      .from("products")
+      .update({ in_stock: nextStock })
+      .eq("id", product.id);
+
+    if (!error) {
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.id === product.id ? { ...p, in_stock: nextStock } : p,
+        ),
+      );
+      setFeedback(
+        nextStock
+          ? `تم تحديث "${product.name_ar}" إلى متوفر`
+          : `تم تحديث "${product.name_ar}" إلى نفذت الكمية`,
+      );
+    } else {
+      console.error("Supabase product stock update error:", error);
+      setFeedback(`تعذر تحديث حالة التوفر: ${error.message}`);
+    }
+  };
+
+  const handleToggleGalleryStock = async (product, targetIndex) => {
+    const currentGallery = Array.isArray(product.gallery_images)
+      ? product.gallery_images
+      : [];
+
+    let toggledVariantLabel = `لون / صورة رقم ${targetIndex + 1}`;
+    let toggledNextStock = true;
+
+    const updatedGallery = currentGallery.map((gItem, idx) => {
+      const baseObj = typeof gItem === "string" ? { url: gItem } : { ...gItem };
+
+      const currentStock =
+        typeof baseObj.in_stock === "boolean"
+          ? baseObj.in_stock
+          : typeof baseObj.out_of_stock === "boolean"
+            ? !baseObj.out_of_stock
+            : product.in_stock !== false;
+
+      if (idx !== targetIndex) {
+        return { ...baseObj, in_stock: currentStock };
+      }
+
+      const nextStock = !currentStock;
+      toggledVariantLabel =
+        baseObj.name_ar || `لون / صورة رقم ${targetIndex + 1}`;
+      toggledNextStock = nextStock;
+
+      return { ...baseObj, in_stock: nextStock };
+    });
+
+    const { error } = await supabase
+      .from("products")
+      .update({ gallery_images: updatedGallery })
+      .eq("id", product.id);
+
+    if (!error) {
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.id === product.id ? { ...p, gallery_images: updatedGallery } : p,
+        ),
+      );
+      setFeedback(
+        toggledNextStock
+          ? `تم تعيين "${toggledVariantLabel}" كمتوفر`
+          : `تم تعيين "${toggledVariantLabel}" كنفذت الكمية`,
+      );
+    } else {
+      console.error("Supabase gallery stock update error:", error);
+      setFeedback(`تعذر تحديث حالة اللون/الصورة: ${error.message}`);
+    }
+  };
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -115,9 +206,11 @@ export default function AdminDashboard() {
       setAuthLoading(false);
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-    });
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (_event, nextSession) => {
+        setSession(nextSession);
+      },
+    );
 
     return () => listener.subscription.unsubscribe();
   }, []);
@@ -125,12 +218,12 @@ export default function AdminDashboard() {
   const fetchProducts = async () => {
     setLoadingProducts(true);
     const { data, error } = await supabase
-      .from('products')
-      .select('*')
-      .order('created_at', { ascending: false });
+      .from("products")
+      .select("*")
+      .order("created_at", { ascending: false });
 
     if (error) {
-      console.error('Supabase fetch error:', error);
+      console.error("Supabase fetch error:", error);
       setFeedback(`خطأ في جلب الساعات: ${error.message}`);
     } else if (data) {
       setProducts(data);
@@ -146,7 +239,7 @@ export default function AdminDashboard() {
 
   const handleLogin = async (e) => {
     e.preventDefault();
-    setLoginError('');
+    setLoginError("");
     setSubmittingAuth(true);
 
     const { error } = await supabase.auth.signInWithPassword({
@@ -155,7 +248,7 @@ export default function AdminDashboard() {
     });
 
     if (error) {
-      console.error('Supabase login error:', error);
+      console.error("Supabase login error:", error);
       setLoginError(`تعذر تسجيل الدخول: ${error.message}`);
     }
     setSubmittingAuth(false);
@@ -168,12 +261,12 @@ export default function AdminDashboard() {
   };
 
   const uploadSingleWatchImage = async (file) => {
-    const fileExt = file.name.split('.').pop();
+    const fileExt = file.name.split(".").pop();
     const fileName = `${Date.now()}-${Math.random().toString(36).slice(2)}.${fileExt}`;
     const filePath = `watches/${fileName}`;
 
     const { error: uploadError } = await supabase.storage
-      .from('watch-images')
+      .from("watch-images")
       .upload(filePath, file);
 
     if (uploadError) {
@@ -181,7 +274,7 @@ export default function AdminDashboard() {
     }
 
     const { data: publicUrlData } = supabase.storage
-      .from('watch-images')
+      .from("watch-images")
       .getPublicUrl(filePath);
 
     return { error: null, url: publicUrlData.publicUrl };
@@ -192,12 +285,12 @@ export default function AdminDashboard() {
     if (!file) return;
 
     setUploadingImage(true);
-    setFeedback('');
+    setFeedback("");
 
     const { error: uploadError, url } = await uploadSingleWatchImage(file);
 
     if (uploadError) {
-      console.error('Supabase upload error:', uploadError);
+      console.error("Supabase upload error:", uploadError);
       setFeedback(`تعذر رفع الصورة: ${uploadError.message}`);
       setUploadingImage(false);
       return;
@@ -205,7 +298,7 @@ export default function AdminDashboard() {
 
     setForm((prev) => ({ ...prev, image_url: url }));
     setUploadingImage(false);
-    e.target.value = '';
+    e.target.value = "";
   };
 
   const handleExtraImagesUpload = async (e) => {
@@ -213,14 +306,14 @@ export default function AdminDashboard() {
     if (!files.length) return;
 
     setUploadingExtraImages(true);
-    setFeedback('');
+    setFeedback("");
 
     const uploadedItems = [];
 
     for (const file of files) {
       const { error: uploadError, url } = await uploadSingleWatchImage(file);
       if (uploadError) {
-        console.error('Supabase upload error:', uploadError);
+        console.error("Supabase upload error:", uploadError);
         setFeedback(`تعذر رفع إحدى الصور الإضافية: ${uploadError.message}`);
         continue;
       }
@@ -241,14 +334,14 @@ export default function AdminDashboard() {
     }
 
     setUploadingExtraImages(false);
-    e.target.value = '';
+    e.target.value = "";
   };
 
   const handleAddExtraPiece = () => {
     const draft = form.extra_draft;
     const trimmedUrl = draft.url.trim();
     if (!trimmedUrl) {
-      setFeedback('يرجى إدخال رابط الصورة الإضافية أو رفعها أولاً.');
+      setFeedback("يرجى إدخال رابط الصورة الإضافية أو رفعها أولاً.");
       return;
     }
 
@@ -260,7 +353,9 @@ export default function AdminDashboard() {
       itemPriceNum &&
       (!itemOldPriceNum || itemOldPriceNum <= itemPriceNum)
     ) {
-      setFeedback('في القطعة الإضافية، يجب أن يكون السعر قبل الخصم أكبر من سعر القطعة.');
+      setFeedback(
+        "في القطعة الإضافية، يجب أن يكون السعر قبل الخصم أكبر من سعر القطعة.",
+      );
       return;
     }
 
@@ -268,8 +363,8 @@ export default function AdminDashboard() {
       url: trimmedUrl,
       name_ar: draft.name_ar.trim(),
       product_code: draft.product_code.trim().toUpperCase(),
-      price: draft.price ? String(draft.price) : '',
-      old_price: draft.old_price ? String(draft.old_price) : '',
+      price: draft.price ? String(draft.price) : "",
+      old_price: draft.old_price ? String(draft.old_price) : "",
       has_discount: Boolean(draft.has_discount),
       specs_text: draft.specs_text.trim(),
     };
@@ -280,7 +375,7 @@ export default function AdminDashboard() {
       gallery_images: [...prev.gallery_images, newEntry],
       extra_draft: INITIAL_EXTRA_ITEM,
     }));
-    setFeedback('');
+    setFeedback("");
   };
 
   const handleExtraDraftFileUpload = async (e) => {
@@ -288,11 +383,11 @@ export default function AdminDashboard() {
     if (!file) return;
 
     setUploadingExtraImages(true);
-    setFeedback('');
+    setFeedback("");
 
     const { error: uploadError, url } = await uploadSingleWatchImage(file);
     if (uploadError) {
-      console.error('Supabase upload error:', uploadError);
+      console.error("Supabase upload error:", uploadError);
       setFeedback(`تعذر رفع صورة القطعة: ${uploadError.message}`);
       setUploadingExtraImages(false);
       return;
@@ -303,14 +398,14 @@ export default function AdminDashboard() {
       extra_draft: { ...prev.extra_draft, url },
     }));
     setUploadingExtraImages(false);
-    e.target.value = '';
+    e.target.value = "";
   };
 
   const handleUpdateGalleryItem = (index, field, value) => {
     setForm((prev) => ({
       ...prev,
       gallery_images: prev.gallery_images.map((item, idx) =>
-        idx === index ? { ...item, [field]: value } : item
+        idx === index ? { ...item, [field]: value } : item,
       ),
     }));
   };
@@ -318,7 +413,9 @@ export default function AdminDashboard() {
   const handleRemoveGalleryImage = (indexToRemove) => {
     setForm((prev) => ({
       ...prev,
-      gallery_images: prev.gallery_images.filter((_, idx) => idx !== indexToRemove),
+      gallery_images: prev.gallery_images.filter(
+        (_, idx) => idx !== indexToRemove,
+      ),
     }));
   };
 
@@ -331,23 +428,28 @@ export default function AdminDashboard() {
         url: prev.image_url,
         name_ar: prev.name_ar,
         product_code: prev.product_code,
-        price: prev.price ? String(prev.price) : '',
-        old_price: prev.old_price ? String(prev.old_price) : '',
+        price: prev.price ? String(prev.price) : "",
+        old_price: prev.old_price ? String(prev.old_price) : "",
         has_discount: Boolean(prev.has_discount),
         specs_text: prev.specs_text,
       };
 
       const remaining = prev.gallery_images.filter((_, idx) => idx !== index);
-      const nextGallery = prev.image_url ? [previousMainAsExtra, ...remaining] : remaining;
+      const nextGallery = prev.image_url
+        ? [previousMainAsExtra, ...remaining]
+        : remaining;
 
       return {
         ...prev,
         image_url: target.url,
         name_ar: target.name_ar || prev.name_ar,
         product_code: target.product_code || prev.product_code,
-        price: target.price !== '' ? target.price : prev.price,
-        old_price: target.old_price !== '' ? target.old_price : prev.old_price,
-        has_discount: target.price !== '' ? Boolean(target.has_discount) : prev.has_discount,
+        price: target.price !== "" ? target.price : prev.price,
+        old_price: target.old_price !== "" ? target.old_price : prev.old_price,
+        has_discount:
+          target.price !== ""
+            ? Boolean(target.has_discount)
+            : prev.has_discount,
         specs_text: target.specs_text || prev.specs_text,
         gallery_images: nextGallery,
       };
@@ -357,81 +459,90 @@ export default function AdminDashboard() {
   const handleSaveProduct = async (e) => {
     e.preventDefault();
     if (!form.image_url) {
-      setFeedback('يرجى رفع صورة للساعة أو الطقم أو إدخال رابط صورة.');
+      setFeedback("يرجى رفع صورة للساعة أو الطقم أو إدخال رابط صورة.");
       return;
     }
 
     const numericPrice = Number(form.price);
     const numericOldPrice = form.old_price ? Number(form.old_price) : null;
 
-    if (form.has_discount && (!numericOldPrice || numericOldPrice <= numericPrice)) {
-      setFeedback('عند تفعيل الخصم، يجب أن يكون السعر قبل الخصم أكبر من السعر الحالي.');
+    if (
+      form.has_discount &&
+      (!numericOldPrice || numericOldPrice <= numericPrice)
+    ) {
+      setFeedback(
+        "عند تفعيل الخصم، يجب أن يكون السعر قبل الخصم أكبر من السعر الحالي.",
+      );
       return;
     }
 
     setSavingProduct(true);
-    setFeedback('');
+    setFeedback("");
 
     const normalizedCode = form.product_code.trim().toUpperCase() || null;
 
     const preparedGallery = form.gallery_images
-      .filter((item) => Boolean(item?.url))
-      .map((item) => {
-        const itemPrice = item.price !== '' && item.price !== null ? Number(item.price) : null;
-        const itemOldPrice =
-          item.old_price !== '' && item.old_price !== null ? Number(item.old_price) : null;
+  .filter((item) => Boolean(item?.url))
+  .map((item) => {
+    const itemPrice =
+      item.price !== "" && item.price !== null ? Number(item.price) : null;
+    const itemOldPrice =
+      item.old_price !== "" && item.old_price !== null
+        ? Number(item.old_price)
+        : null;
 
-        return {
-          url: item.url.trim(),
-          name_ar: item.name_ar?.trim() || '',
-          product_code: item.product_code?.trim().toUpperCase() || '',
-          price: itemPrice,
-          old_price: itemOldPrice,
-          has_discount: Boolean(item.has_discount),
-          specs_text: item.specs_text?.trim() || '',
-        };
-      });
-
-    const payload = {
-      product_code: normalizedCode,
-      name_ar: form.name_ar.trim(),
-      name_en: form.name_en.trim() || null,
-      category: form.category,
-      price: numericPrice,
-      has_discount: Boolean(form.has_discount),
-      old_price: numericOldPrice,
-      image_url: form.image_url.trim(),
-      gallery_images: preparedGallery,
-      specs_text: form.specs_text.trim() || null,
-      is_best_seller: form.is_best_seller,
-      is_new_arrival: form.is_new_arrival,
-      in_stock: form.in_stock,
+    return {
+      url: item.url.trim(),
+      name_ar: item.name_ar?.trim() || "",
+      product_code: item.product_code?.trim().toUpperCase() || "",
+      price: itemPrice,
+      old_price: itemOldPrice,
+      has_discount: Boolean(item.has_discount),
+      in_stock: item.in_stock !== false,
+      specs_text: item.specs_text?.trim() || "",
     };
+  });
+
+const payload = {
+  product_code: normalizedCode,
+  name_ar: form.name_ar.trim(),
+  name_en: form.name_en.trim() || null,
+  category: form.category,
+  price: numericPrice,
+  has_discount: Boolean(form.has_discount),
+  old_price: numericOldPrice,
+  image_url: form.image_url.trim(),
+  gallery_images: preparedGallery,
+  specs_text: form.specs_text.trim() || null,
+  is_best_seller: form.is_best_seller,
+  is_new_arrival: form.is_new_arrival,
+  in_stock: form.in_stock,
+};
 
     if (editingId) {
       const { error } = await supabase
-        .from('products')
+        .from("products")
         .update(payload)
-        .eq('id', editingId);
+        .eq("id", editingId);
 
       if (!error) {
-        setFeedback('تم تحديث بيانات الساعة / الطقم بنجاح.');
+        setFeedback("تم تحديث بيانات الساعة / الطقم بنجاح.");
         setEditingId(null);
         setForm(INITIAL_FORM);
         fetchProducts();
       } else {
-        console.error('Supabase update error:', error);
+        console.error("Supabase update error:", error);
         setFeedback(`خطأ أثناء التعديل: ${error.message}`);
       }
     } else {
-      const { error } = await supabase.from('products').insert([payload]);
+      const { error } = await supabase.from("products").insert([payload]);
 
       if (!error) {
-        setFeedback('تمت إضافة الساعة / الطقم إلى المتجر بنجاح.');
+        setFeedback("تمت إضافة الساعة / الطقم إلى المتجر بنجاح.");
         setForm(INITIAL_FORM);
         fetchProducts();
       } else {
-        console.error('Supabase insert error:', error);
+        console.error("Supabase insert error:", error);
         setFeedback(`خطأ أثناء الإضافة: ${error.message}`);
       }
     }
@@ -440,35 +551,40 @@ export default function AdminDashboard() {
   };
 
   const handleEdit = (product) => {
-    setActiveTab('products');
+    setActiveTab("products");
     setEditingId(product.id);
     const hasValidDiscount =
       product.has_discount !== undefined
         ? Boolean(product.has_discount)
-        : Boolean(product.old_price && Number(product.old_price) > Number(product.price));
+        : Boolean(
+            product.old_price &&
+            Number(product.old_price) > Number(product.price),
+          );
 
     const loadedGallery = Array.isArray(product.gallery_images)
-      ? product.gallery_images.map((item) => normalizeGalleryItem(item)).filter(Boolean)
+      ? product.gallery_images
+          .map((item) => normalizeGalleryItem(item))
+          .filter(Boolean)
       : [];
 
     setForm({
-      product_code: product.product_code || '',
-      name_ar: product.name_ar || '',
-      name_en: product.name_en || '',
-      category: product.category || categories[0]?.title || 'ساعات رجالي',
-      price: product.price ?? '',
+      product_code: product.product_code || "",
+      name_ar: product.name_ar || "",
+      name_en: product.name_en || "",
+      category: product.category || categories[0]?.title || "ساعات رجالي",
+      price: product.price ?? "",
       has_discount: hasValidDiscount,
-      old_price: product.old_price ?? '',
-      image_url: product.image_url || '',
+      old_price: product.old_price ?? "",
+      image_url: product.image_url || "",
       gallery_images: loadedGallery,
       extra_draft: INITIAL_EXTRA_ITEM,
-      specs_text: product.specs_text || product.description || '',
+      specs_text: product.specs_text || product.description || "",
       is_best_seller: Boolean(product.is_best_seller),
       is_new_arrival: Boolean(product.is_new_arrival),
       in_stock: product.in_stock !== false,
     });
-    setFeedback('');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setFeedback("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleCancelEdit = () => {
@@ -477,27 +593,28 @@ export default function AdminDashboard() {
   };
 
   const handleDelete = async (id) => {
-    const { error } = await supabase.from('products').delete().eq('id', id);
+    const { error } = await supabase.from("products").delete().eq("id", id);
     if (!error) {
-      setFeedback('تم حذف العنصر من المتجر.');
+      setFeedback("تم حذف العنصر من المتجر.");
       setProducts((prev) => prev.filter((item) => item.id !== id));
     } else {
-      console.error('Supabase delete error:', error);
+      console.error("Supabase delete error:", error);
       setFeedback(`خطأ أثناء الحذف: ${error.message}`);
     }
   };
 
   const filteredProducts = products.filter((item) => {
-    const matchesCategory = categoryFilter === 'الكل' || item.category === categoryFilter;
+    const matchesCategory =
+      categoryFilter === "الكل" || item.category === categoryFilter;
     if (!matchesCategory) return false;
 
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
     return (
-      (item.product_code || '').toLowerCase().includes(q) ||
-      (item.name_ar || '').toLowerCase().includes(q) ||
-      (item.name_en || '').toLowerCase().includes(q) ||
-      (item.category || '').toLowerCase().includes(q)
+      (item.product_code || "").toLowerCase().includes(q) ||
+      (item.name_ar || "").toLowerCase().includes(q) ||
+      (item.name_en || "").toLowerCase().includes(q) ||
+      (item.category || "").toLowerCase().includes(q)
     );
   });
 
@@ -512,13 +629,18 @@ export default function AdminDashboard() {
   // واجهة تسجيل الدخول
   if (!session) {
     return (
-      <main dir="rtl" className="min-h-[75vh] bg-[#FAF7F2] py-16 px-4 flex items-center justify-center">
+      <main
+        dir="rtl"
+        className="min-h-[75vh] bg-[#FAF7F2] py-16 px-4 flex items-center justify-center"
+      >
         <div className="w-full max-w-md bg-white border border-[#E6DEC8] rounded-3xl p-8 shadow-sm space-y-6">
           <div className="text-center space-y-2">
             <div className="w-12 h-12 rounded-2xl bg-[#F7F3EC] border border-[#C89D54]/50 flex items-center justify-center mx-auto">
               <Lock className="w-5 h-5 text-[#B88933]" />
             </div>
-            <h1 className="text-2xl font-extrabold text-[#112A1E]">لوحة تحكم MAGD WATCHES</h1>
+            <h1 className="text-2xl font-extrabold text-[#112A1E]">
+              لوحة تحكم MAGD WATCHES
+            </h1>
             <p className="text-xs text-[#4A5D53]">
               سجّل الدخول لإدارة الساعات والأطقم والأسعار والعروض
             </p>
@@ -564,7 +686,7 @@ export default function AdminDashboard() {
               disabled={submittingAuth}
               className="w-full bg-[#112A1E] hover:bg-[#1C4230] text-white py-3 rounded-xl text-sm font-bold transition-colors cursor-pointer"
             >
-              {submittingAuth ? 'جاري الدخول...' : 'تسجيل الدخول'}
+              {submittingAuth ? "جاري الدخول..." : "تسجيل الدخول"}
             </button>
           </form>
         </div>
@@ -580,10 +702,14 @@ export default function AdminDashboard() {
         <div className="bg-white border border-[#E6DEC8] rounded-3xl p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h1 className="text-2xl font-extrabold text-[#112A1E]">إدارة منتجات MAGD WATCHES</h1>
+              <h1 className="text-2xl font-extrabold text-[#112A1E]">
+                إدارة منتجات MAGD WATCHES
+              </h1>
               <p className="text-xs text-[#4A5D53] mt-1">
-                إجمالي الساعات والأطقم المسجلة:{' '}
-                <span className="font-bold text-[#112A1E]">{products.length}</span>
+                إجمالي الساعات والأطقم المسجلة:{" "}
+                <span className="font-bold text-[#112A1E]">
+                  {products.length}
+                </span>
               </p>
             </div>
 
@@ -600,11 +726,11 @@ export default function AdminDashboard() {
           <div className="pt-4 border-t border-[#F3EEE4] flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              onClick={() => setActiveTab('products')}
+              onClick={() => setActiveTab("products")}
               className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition-all cursor-pointer ${
-                activeTab === 'products'
-                  ? 'bg-[#112A1E] text-[#FAF7F2]'
-                  : 'bg-[#FAF7F2] text-[#112A1E] hover:bg-[#EFE7D6]'
+                activeTab === "products"
+                  ? "bg-[#112A1E] text-[#FAF7F2]"
+                  : "bg-[#FAF7F2] text-[#112A1E] hover:bg-[#EFE7D6]"
               }`}
             >
               <Package className="w-4 h-4 text-[#C89D54]" />
@@ -613,11 +739,11 @@ export default function AdminDashboard() {
 
             <button
               type="button"
-              onClick={() => setActiveTab('reviews')}
+              onClick={() => setActiveTab("reviews")}
               className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition-all cursor-pointer ${
-                activeTab === 'reviews'
-                  ? 'bg-[#112A1E] text-[#FAF7F2]'
-                  : 'bg-[#FAF7F2] text-[#112A1E] hover:bg-[#EFE7D6]'
+                activeTab === "reviews"
+                  ? "bg-[#112A1E] text-[#FAF7F2]"
+                  : "bg-[#FAF7F2] text-[#112A1E] hover:bg-[#EFE7D6]"
               }`}
             >
               <MessageSquareQuote className="w-4 h-4 text-[#C89D54]" />
@@ -627,7 +753,7 @@ export default function AdminDashboard() {
         </div>
 
         {/* قسم التحكم في آراء العملاء وفتح/قفل الفورم */}
-        {activeTab === 'reviews' && (
+        {activeTab === "reviews" && (
           <section className="bg-white border border-[#E6DEC8] rounded-3xl p-6 sm:p-8 space-y-5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#F3EEE4]">
               <div className="flex items-center gap-3">
@@ -639,7 +765,8 @@ export default function AdminDashboard() {
                     إدارة آراء العملاء والتحكم في الفورم
                   </h2>
                   <p className="text-xs text-[#4A5D53] mt-0.5">
-                    إظهار أو إخفاء القسم في المتجر وفتح أو قفل فورم التقييمات في الوقت المناسب
+                    إظهار أو إخفاء القسم في المتجر وفتح أو قفل فورم التقييمات في
+                    الوقت المناسب
                   </p>
                 </div>
               </div>
@@ -650,8 +777,8 @@ export default function AdminDashboard() {
                   onClick={toggleSectionVisible}
                   className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-extrabold border transition-colors cursor-pointer ${
                     reviewSettings.isSectionVisible
-                      ? 'bg-[#112A1E] text-white border-[#112A1E]'
-                      : 'bg-[#FAF7F2] text-[#112A1E] border-[#E2D5B8] hover:border-[#B88933]'
+                      ? "bg-[#112A1E] text-white border-[#112A1E]"
+                      : "bg-[#FAF7F2] text-[#112A1E] border-[#E2D5B8] hover:border-[#B88933]"
                   }`}
                 >
                   {reviewSettings.isSectionVisible ? (
@@ -672,8 +799,8 @@ export default function AdminDashboard() {
                   onClick={toggleFormOpen}
                   className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-extrabold border transition-colors cursor-pointer ${
                     reviewSettings.isFormOpen
-                      ? 'bg-emerald-700 text-white border-emerald-700'
-                      : 'bg-amber-600 text-white border-amber-600'
+                      ? "bg-emerald-700 text-white border-emerald-700"
+                      : "bg-amber-600 text-white border-amber-600"
                   }`}
                 >
                   {reviewSettings.isFormOpen ? (
@@ -708,7 +835,9 @@ export default function AdminDashboard() {
                           {rev.customerName}
                         </span>
                         {rev.city && (
-                          <span className="text-xs text-[#5C6F64]">• {rev.city}</span>
+                          <span className="text-xs text-[#5C6F64]">
+                            • {rev.city}
+                          </span>
                         )}
                         {rev.watchName && (
                           <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-white border border-[#E2D5B8] text-[#9E7322]">
@@ -718,11 +847,13 @@ export default function AdminDashboard() {
                         <span
                           className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
                             rev.isApproved
-                              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                              : 'bg-amber-50 text-amber-800 border border-amber-200'
+                              ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                              : "bg-amber-50 text-amber-800 border border-amber-200"
                           }`}
                         >
-                          {rev.isApproved ? 'منشور في الموقع' : 'بانتظار الموافقة'}
+                          {rev.isApproved
+                            ? "منشور في الموقع"
+                            : "بانتظار الموافقة"}
                         </span>
                       </div>
 
@@ -732,8 +863,8 @@ export default function AdminDashboard() {
                             key={i}
                             className={`w-3.5 h-3.5 ${
                               i < rev.rating
-                                ? 'fill-[#C89D54] text-[#C89D54]'
-                                : 'text-gray-300'
+                                ? "fill-[#C89D54] text-[#C89D54]"
+                                : "text-gray-300"
                             }`}
                           />
                         ))}
@@ -750,12 +881,14 @@ export default function AdminDashboard() {
                         onClick={() => toggleReviewApproval(rev.id)}
                         className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                           rev.isApproved
-                            ? 'bg-white text-[#112A1E] border-[#E2D5B8] hover:bg-amber-50'
-                            : 'bg-[#112A1E] text-white border-[#112A1E] hover:bg-[#B88933]'
+                            ? "bg-white text-[#112A1E] border-[#E2D5B8] hover:bg-amber-50"
+                            : "bg-[#112A1E] text-white border-[#112A1E] hover:bg-[#B88933]"
                         }`}
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>{rev.isApproved ? 'إخفاء من الموقع' : 'نشر في الموقع'}</span>
+                        <span>
+                          {rev.isApproved ? "إخفاء من الموقع" : "نشر في الموقع"}
+                        </span>
                       </button>
 
                       <button
@@ -775,7 +908,7 @@ export default function AdminDashboard() {
         )}
 
         {/* قسم إضافة وتعديل وإدارة المنتجات */}
-        {activeTab === 'products' && (
+        {activeTab === "products" && (
           <>
             {feedback && (
               <div className="flex items-center justify-between gap-3 bg-white border border-[#C89D54] rounded-2xl px-5 py-3.5 text-sm font-bold text-[#112A1E]">
@@ -785,7 +918,7 @@ export default function AdminDashboard() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setFeedback('')}
+                  onClick={() => setFeedback("")}
                   className="text-gray-400 hover:text-[#112A1E]"
                 >
                   <X className="w-4 h-4" />
@@ -803,8 +936,8 @@ export default function AdminDashboard() {
                   <Plus className="w-5 h-5 text-[#B88933]" />
                   <span>
                     {editingId
-                      ? 'تعديل بيانات الساعة أو الطقم'
-                      : 'إضافة ساعة جديدة أو طقم متكامل'}
+                      ? "تعديل بيانات الساعة أو الطقم"
+                      : "إضافة ساعة جديدة أو طقم متكامل"}
                   </span>
                 </h2>
 
@@ -827,7 +960,9 @@ export default function AdminDashboard() {
                   <input
                     type="text"
                     value={form.product_code}
-                    onChange={(e) => setForm({ ...form, product_code: e.target.value })}
+                    onChange={(e) =>
+                      setForm({ ...form, product_code: e.target.value })
+                    }
                     placeholder="مثال: MG-101 أو SET-201"
                     className="w-full px-3.5 py-2.5 text-sm uppercase bg-[#FAF7F2] border border-[#E2D5B8] rounded-xl focus:outline-none focus:border-[#B88933]"
                   />
@@ -841,7 +976,9 @@ export default function AdminDashboard() {
                     type="text"
                     required
                     value={form.name_ar}
-                    onChange={(e) => setForm({ ...form, name_ar: e.target.value })}
+                    onChange={(e) =>
+                      setForm({ ...form, name_ar: e.target.value })
+                    }
                     placeholder="مثال: طقم مجد الكلاسيكي الكامل"
                     className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F2] border border-[#E2D5B8] rounded-xl focus:outline-none focus:border-[#B88933]"
                   />
@@ -854,7 +991,9 @@ export default function AdminDashboard() {
                   <input
                     type="text"
                     value={form.name_en}
-                    onChange={(e) => setForm({ ...form, name_en: e.target.value })}
+                    onChange={(e) =>
+                      setForm({ ...form, name_en: e.target.value })
+                    }
                     placeholder="MAGD CLASSIC SET"
                     className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F2] border border-[#E2D5B8] rounded-xl focus:outline-none focus:border-[#B88933]"
                   />
@@ -866,7 +1005,9 @@ export default function AdminDashboard() {
                   </label>
                   <select
                     value={form.category}
-                    onChange={(e) => setForm({ ...form, category: e.target.value })}
+                    onChange={(e) =>
+                      setForm({ ...form, category: e.target.value })
+                    }
                     className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F2] border border-[#E2D5B8] rounded-xl focus:outline-none focus:border-[#B88933]"
                   >
                     {categories.map((cat) => (
@@ -886,7 +1027,9 @@ export default function AdminDashboard() {
                     required
                     min="1"
                     value={form.price}
-                    onChange={(e) => setForm({ ...form, price: e.target.value })}
+                    onChange={(e) =>
+                      setForm({ ...form, price: e.target.value })
+                    }
                     placeholder="1850"
                     className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F2] border border-[#E2D5B8] rounded-xl focus:outline-none focus:border-[#B88933]"
                   />
@@ -901,7 +1044,9 @@ export default function AdminDashboard() {
                       <input
                         type="checkbox"
                         checked={form.has_discount}
-                        onChange={(e) => setForm({ ...form, has_discount: e.target.checked })}
+                        onChange={(e) =>
+                          setForm({ ...form, has_discount: e.target.checked })
+                        }
                         className="rounded accent-[#112A1E]"
                       />
                       <span>تفعيل الخصم</span>
@@ -913,8 +1058,12 @@ export default function AdminDashboard() {
                     disabled={!form.has_discount}
                     required={form.has_discount}
                     value={form.old_price}
-                    onChange={(e) => setForm({ ...form, old_price: e.target.value })}
-                    placeholder={form.has_discount ? '2400' : 'فعّل الخصم أولاً'}
+                    onChange={(e) =>
+                      setForm({ ...form, old_price: e.target.value })
+                    }
+                    placeholder={
+                      form.has_discount ? "2400" : "فعّل الخصم أولاً"
+                    }
                     className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F2] disabled:bg-gray-100 disabled:text-gray-400 border border-[#E2D5B8] rounded-xl focus:outline-none focus:border-[#B88933]"
                   />
                 </div>
@@ -929,13 +1078,15 @@ export default function AdminDashboard() {
                       type="url"
                       required
                       value={form.image_url}
-                      onChange={(e) => setForm({ ...form, image_url: e.target.value })}
+                      onChange={(e) =>
+                        setForm({ ...form, image_url: e.target.value })
+                      }
                       placeholder="https://..."
                       className="flex-1 px-3.5 py-2.5 text-sm bg-[#FAF7F2] border border-[#E2D5B8] rounded-xl focus:outline-none focus:border-[#B88933]"
                     />
                     <label className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#F7F3EC] border border-[#C89D54]/60 text-xs font-bold text-[#112A1E] hover:bg-[#EFE7D6] cursor-pointer shrink-0">
                       <Upload className="w-4 h-4 text-[#B88933]" />
-                      <span>{uploadingImage ? '...' : 'رفع'}</span>
+                      <span>{uploadingImage ? "..." : "رفع"}</span>
                       <input
                         type="file"
                         accept="image/*"
@@ -954,7 +1105,9 @@ export default function AdminDashboard() {
                   <textarea
                     rows={2}
                     value={form.specs_text}
-                    onChange={(e) => setForm({ ...form, specs_text: e.target.value })}
+                    onChange={(e) =>
+                      setForm({ ...form, specs_text: e.target.value })
+                    }
                     placeholder="اكتب مواصفات الساعة أو مكونات الطقم الكامل هنا..."
                     className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F2] border border-[#E2D5B8] rounded-xl focus:outline-none focus:border-[#B88933]"
                   />
@@ -966,16 +1119,24 @@ export default function AdminDashboard() {
                     <div>
                       <h3 className="text-xs sm:text-sm font-extrabold text-[#112A1E] flex items-center gap-1.5">
                         <Layers className="w-4 h-4 text-[#B88933]" />
-                        <span>صور إضافية أو قطع مفردة في الطقم (بسعر ووصف خاص لكل صورة)</span>
+                        <span>
+                          صور إضافية أو قطع مفردة في الطقم (بسعر ووصف خاص لكل
+                          صورة)
+                        </span>
                       </h3>
                       <p className="text-[11px] text-[#5C6F64] mt-0.5">
-                        لو تركت السعر أو الاسم أو الكود فارغاً في صورة إضافية، سيأخذ تلقائياً بيانات المنتج الرئيسي.
+                        لو تركت السعر أو الاسم أو الكود فارغاً في صورة إضافية،
+                        سيأخذ تلقائياً بيانات المنتج الرئيسي.
                       </p>
                     </div>
 
                     <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#C89D54]/60 text-xs font-bold text-[#112A1E] hover:bg-[#EFE7D6] cursor-pointer">
                       <Upload className="w-3.5 h-3.5 text-[#B88933]" />
-                      <span>{uploadingExtraImages ? 'جاري الرفع...' : 'رفع صور متعددة'}</span>
+                      <span>
+                        {uploadingExtraImages
+                          ? "جاري الرفع..."
+                          : "رفع صور متعددة"}
+                      </span>
                       <input
                         type="file"
                         accept="image/*"
@@ -996,7 +1157,10 @@ export default function AdminDashboard() {
                           onChange={(e) =>
                             setForm({
                               ...form,
-                              extra_draft: { ...form.extra_draft, url: e.target.value },
+                              extra_draft: {
+                                ...form.extra_draft,
+                                url: e.target.value,
+                              },
                             })
                           }
                           placeholder="رابط صورة القطعة الإضافية (https://...)"
@@ -1020,7 +1184,10 @@ export default function AdminDashboard() {
                         onChange={(e) =>
                           setForm({
                             ...form,
-                            extra_draft: { ...form.extra_draft, name_ar: e.target.value },
+                            extra_draft: {
+                              ...form.extra_draft,
+                              name_ar: e.target.value,
+                            },
                           })
                         }
                         placeholder="اسم القطعة (مثال: ساعة مفردة)"
@@ -1033,7 +1200,10 @@ export default function AdminDashboard() {
                         onChange={(e) =>
                           setForm({
                             ...form,
-                            extra_draft: { ...form.extra_draft, product_code: e.target.value },
+                            extra_draft: {
+                              ...form.extra_draft,
+                              product_code: e.target.value,
+                            },
                           })
                         }
                         placeholder="كود القطعة (مثال: MG-101-W)"
@@ -1049,7 +1219,10 @@ export default function AdminDashboard() {
                         onChange={(e) =>
                           setForm({
                             ...form,
-                            extra_draft: { ...form.extra_draft, price: e.target.value },
+                            extra_draft: {
+                              ...form.extra_draft,
+                              price: e.target.value,
+                            },
                           })
                         }
                         placeholder="سعر القطعة (ج.م)"
@@ -1063,7 +1236,10 @@ export default function AdminDashboard() {
                         onChange={(e) =>
                           setForm({
                             ...form,
-                            extra_draft: { ...form.extra_draft, old_price: e.target.value },
+                            extra_draft: {
+                              ...form.extra_draft,
+                              old_price: e.target.value,
+                            },
                           })
                         }
                         placeholder="السعر قبل الخصم للقطعة (اختياري)"
@@ -1077,7 +1253,10 @@ export default function AdminDashboard() {
                           onChange={(e) =>
                             setForm({
                               ...form,
-                              extra_draft: { ...form.extra_draft, has_discount: e.target.checked },
+                              extra_draft: {
+                                ...form.extra_draft,
+                                has_discount: e.target.checked,
+                              },
                             })
                           }
                           className="rounded accent-[#112A1E]"
@@ -1093,7 +1272,10 @@ export default function AdminDashboard() {
                         onChange={(e) =>
                           setForm({
                             ...form,
-                            extra_draft: { ...form.extra_draft, specs_text: e.target.value },
+                            extra_draft: {
+                              ...form.extra_draft,
+                              specs_text: e.target.value,
+                            },
                           })
                         }
                         placeholder="وصف أو تفاصيل خاصة بهذه القطعة / الصورة..."
@@ -1111,104 +1293,154 @@ export default function AdminDashboard() {
 
                   {form.gallery_images.length > 0 && (
                     <div className="space-y-3">
-                      {form.gallery_images.map((item, idx) => (
-                        <div
-                          key={`${item.url}-${idx}`}
-                          className="bg-white border border-[#E6DEC8] rounded-2xl p-3 flex flex-col md:flex-row gap-3.5 items-start"
-                        >
-                          <img
-                            src={item.url}
-                            alt={item.name_ar || `صورة ${idx + 1}`}
-                            className="w-20 h-20 rounded-xl object-cover bg-[#FAF7F2] border border-[#E6DEC8] shrink-0"
-                          />
+                      {form.gallery_images.map((item, idx) => {
+                        const isAvailable = item.in_stock !== false;
 
-                          <div className="flex-1 w-full space-y-2.5">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                              <input
-                                type="text"
-                                value={item.name_ar}
-                                onChange={(e) =>
-                                  handleUpdateGalleryItem(idx, 'name_ar', e.target.value)
-                                }
-                                placeholder="اسم القطعة / الصورة"
-                                className="px-3 py-1.5 text-xs bg-[#FAF7F2] border border-[#E2D5B8] rounded-lg focus:outline-none focus:border-[#B88933]"
-                              />
-                              <input
-                                type="text"
-                                value={item.product_code}
-                                onChange={(e) =>
-                                  handleUpdateGalleryItem(idx, 'product_code', e.target.value)
-                                }
-                                placeholder="الكود"
-                                className="px-3 py-1.5 text-xs uppercase bg-[#FAF7F2] border border-[#E2D5B8] rounded-lg focus:outline-none focus:border-[#B88933]"
-                              />
-                              <input
-                                type="number"
-                                min="1"
-                                value={item.price}
-                                onChange={(e) =>
-                                  handleUpdateGalleryItem(idx, 'price', e.target.value)
-                                }
-                                placeholder="السعر (ج.م)"
-                                className="px-3 py-1.5 text-xs bg-[#FAF7F2] border border-[#E2D5B8] rounded-lg focus:outline-none focus:border-[#B88933]"
-                              />
-                              <input
-                                type="number"
-                                min="1"
-                                value={item.old_price}
-                                onChange={(e) =>
-                                  handleUpdateGalleryItem(idx, 'old_price', e.target.value)
-                                }
-                                placeholder="السعر قبل الخصم"
-                                className="px-3 py-1.5 text-xs bg-[#FAF7F2] border border-[#E2D5B8] rounded-lg focus:outline-none focus:border-[#B88933]"
-                              />
-                            </div>
+                        return (
+                          <div
+                            key={`${item.url}-${idx}`}
+                            className="bg-white border border-[#E6DEC8] rounded-2xl p-3 flex flex-col md:flex-row gap-3.5 items-start"
+                          >
+                            <img
+                              src={item.url}
+                              alt={item.name_ar || `صورة ${idx + 1}`}
+                              className="w-20 h-20 rounded-xl object-cover bg-[#FAF7F2] border border-[#E6DEC8] shrink-0"
+                            />
 
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                              <input
-                                type="text"
-                                value={item.specs_text}
-                                onChange={(e) =>
-                                  handleUpdateGalleryItem(idx, 'specs_text', e.target.value)
-                                }
-                                placeholder="وصف أو تفاصيل هذه القطعة..."
-                                className="flex-1 px-3 py-1.5 text-xs bg-[#FAF7F2] border border-[#E2D5B8] rounded-lg focus:outline-none focus:border-[#B88933]"
-                              />
+                            <div className="flex-1 w-full space-y-2.5">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                                <input
+                                  type="text"
+                                  value={item.name_ar}
+                                  onChange={(e) =>
+                                    handleUpdateGalleryItem(
+                                      idx,
+                                      "name_ar",
+                                      e.target.value,
+                                    )
+                                  }
+                                  placeholder="اسم القطعة / الصورة"
+                                  className="px-3 py-1.5 text-xs bg-[#FAF7F2] border border-[#E2D5B8] rounded-lg focus:outline-none focus:border-[#B88933]"
+                                />
+                                <input
+                                  type="text"
+                                  value={item.product_code}
+                                  onChange={(e) =>
+                                    handleUpdateGalleryItem(
+                                      idx,
+                                      "product_code",
+                                      e.target.value,
+                                    )
+                                  }
+                                  placeholder="الكود"
+                                  className="px-3 py-1.5 text-xs uppercase bg-[#FAF7F2] border border-[#E2D5B8] rounded-lg focus:outline-none focus:border-[#B88933]"
+                                />
+                                <input
+                                  type="number"
+                                  min="1"
+                                  value={item.price}
+                                  onChange={(e) =>
+                                    handleUpdateGalleryItem(
+                                      idx,
+                                      "price",
+                                      e.target.value,
+                                    )
+                                  }
+                                  placeholder="السعر (ج.م)"
+                                  className="px-3 py-1.5 text-xs bg-[#FAF7F2] border border-[#E2D5B8] rounded-lg focus:outline-none focus:border-[#B88933]"
+                                />
+                                <input
+                                  type="number"
+                                  min="1"
+                                  value={item.old_price}
+                                  onChange={(e) =>
+                                    handleUpdateGalleryItem(
+                                      idx,
+                                      "old_price",
+                                      e.target.value,
+                                    )
+                                  }
+                                  placeholder="السعر قبل الخصم"
+                                  className="px-3 py-1.5 text-xs bg-[#FAF7F2] border border-[#E2D5B8] rounded-lg focus:outline-none focus:border-[#B88933]"
+                                />
+                              </div>
 
-                              <div className="flex items-center gap-3 shrink-0">
-                                <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#9E7322] cursor-pointer">
-                                  <input
-                                    type="checkbox"
-                                    checked={Boolean(item.has_discount)}
-                                    onChange={(e) =>
-                                      handleUpdateGalleryItem(idx, 'has_discount', e.target.checked)
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <input
+                                  type="text"
+                                  value={item.specs_text}
+                                  onChange={(e) =>
+                                    handleUpdateGalleryItem(
+                                      idx,
+                                      "specs_text",
+                                      e.target.value,
+                                    )
+                                  }
+                                  placeholder="وصف أو تفاصيل هذه القطعة..."
+                                  className="flex-1 px-3 py-1.5 text-xs bg-[#FAF7F2] border border-[#E2D5B8] rounded-lg focus:outline-none focus:border-[#B88933]"
+                                />
+
+                                <div className="flex items-center gap-3 shrink-0 flex-wrap">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleUpdateGalleryItem(
+                                        idx,
+                                        "in_stock",
+                                        !isAvailable,
+                                      )
                                     }
-                                    className="rounded accent-[#112A1E]"
-                                  />
-                                  <span>خصم</span>
-                                </label>
+                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-colors cursor-pointer ${
+                                      isAvailable
+                                        ? "bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                                        : "bg-red-50 text-red-700 hover:bg-red-100"
+                                    }`}
+                                  >
+                                    {isAvailable ? "متوفرة" : "نفذت"}
+                                  </button>
 
-                                <button
-                                  type="button"
-                                  onClick={() => handlePromoteExtraToMain(idx)}
-                                  className="text-[11px] font-bold text-[#112A1E] hover:text-[#B88933] underline cursor-pointer"
-                                >
-                                  اجعلها الرئيسية
-                                </button>
+                                  <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#9E7322] cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={Boolean(item.has_discount)}
+                                      onChange={(e) =>
+                                        handleUpdateGalleryItem(
+                                          idx,
+                                          "has_discount",
+                                          e.target.checked,
+                                        )
+                                      }
+                                      className="rounded accent-[#112A1E]"
+                                    />
+                                    <span>خصم</span>
+                                  </label>
 
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveGalleryImage(idx)}
-                                  className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 cursor-pointer"
-                                  title="حذف الصورة"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handlePromoteExtraToMain(idx)
+                                    }
+                                    className="text-[11px] font-bold text-[#112A1E] hover:text-[#B88933] underline cursor-pointer"
+                                  >
+                                    اجعلها الرئيسية
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleRemoveGalleryImage(idx)
+                                    }
+                                    className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 cursor-pointer"
+                                    title="حذف الصورة"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
                               </div>
                             </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -1220,7 +1452,9 @@ export default function AdminDashboard() {
                   <input
                     type="checkbox"
                     checked={form.is_best_seller}
-                    onChange={(e) => setForm({ ...form, is_best_seller: e.target.checked })}
+                    onChange={(e) =>
+                      setForm({ ...form, is_best_seller: e.target.checked })
+                    }
                     className="rounded accent-[#112A1E]"
                   />
                   <span>ضمن الأكثر مبيعاً</span>
@@ -1230,7 +1464,9 @@ export default function AdminDashboard() {
                   <input
                     type="checkbox"
                     checked={form.is_new_arrival}
-                    onChange={(e) => setForm({ ...form, is_new_arrival: e.target.checked })}
+                    onChange={(e) =>
+                      setForm({ ...form, is_new_arrival: e.target.checked })
+                    }
                     className="rounded accent-[#112A1E]"
                   />
                   <span>ضمن وصل حديثاً</span>
@@ -1240,7 +1476,9 @@ export default function AdminDashboard() {
                   <input
                     type="checkbox"
                     checked={form.in_stock}
-                    onChange={(e) => setForm({ ...form, in_stock: e.target.checked })}
+                    onChange={(e) =>
+                      setForm({ ...form, in_stock: e.target.checked })
+                    }
                     className="rounded accent-[#112A1E]"
                   />
                   <span>متوفرة في المخزون</span>
@@ -1249,14 +1487,16 @@ export default function AdminDashboard() {
 
               <button
                 type="submit"
-                disabled={savingProduct || uploadingImage || uploadingExtraImages}
+                disabled={
+                  savingProduct || uploadingImage || uploadingExtraImages
+                }
                 className="bg-[#112A1E] hover:bg-[#1C4230] text-white px-7 py-3 rounded-xl text-sm font-bold transition-colors cursor-pointer"
               >
                 {savingProduct
-                  ? 'جاري الحفظ...'
+                  ? "جاري الحفظ..."
                   : editingId
-                  ? 'حفظ التعديلات'
-                  : 'نشر في المتجر'}
+                    ? "حفظ التعديلات"
+                    : "نشر في المتجر"}
               </button>
             </form>
 
@@ -1282,9 +1522,9 @@ export default function AdminDashboard() {
 
               {/* أزرار اختيار التصنيف (رجالي / حريمي / الكل...) للحذف أو التعديل السريع */}
               <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                {['الكل', ...categories.map((c) => c.title)].map((cat) => {
+                {["الكل", ...categories.map((c) => c.title)].map((cat) => {
                   const count =
-                    cat === 'الكل'
+                    cat === "الكل"
                       ? products.length
                       : products.filter((p) => p.category === cat).length;
                   const active = categoryFilter === cat;
@@ -1296,14 +1536,16 @@ export default function AdminDashboard() {
                       onClick={() => setCategoryFilter(cat)}
                       className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                         active
-                          ? 'bg-[#112A1E] text-white'
-                          : 'bg-[#FAF7F2] text-[#112A1E] border border-[#E6DEC8] hover:border-[#B88933]'
+                          ? "bg-[#112A1E] text-white"
+                          : "bg-[#FAF7F2] text-[#112A1E] border border-[#E6DEC8] hover:border-[#B88933]"
                       }`}
                     >
                       <span>{cat}</span>
                       <span
                         className={`px-1.5 py-0.5 rounded-full text-[10px] ${
-                          active ? 'bg-white/20 text-white' : 'bg-white text-[#9E7322]'
+                          active
+                            ? "bg-white/20 text-white"
+                            : "bg-white text-[#9E7322]"
                         }`}
                       >
                         {count}
@@ -1314,12 +1556,14 @@ export default function AdminDashboard() {
               </div>
 
               {loadingProducts ? (
-                <p className="text-sm text-[#4A5D53] py-6 text-center">جاري تحميل المنتجات...</p>
+                <p className="text-sm text-[#4A5D53] py-6 text-center">
+                  جاري تحميل المنتجات...
+                </p>
               ) : filteredProducts.length === 0 ? (
                 <p className="text-sm text-[#4A5D53] py-6 text-center">
-                  {searchQuery || categoryFilter !== 'الكل'
-                    ? 'لا توجد منتجات مطابقة للفلتر أو البحث الحالي.'
-                    : 'لم يتم إضافة منتجات بعد؛ ابدأ بإضافة أول ساعة أو طقم من النموذج بالأعلى.'}
+                  {searchQuery || categoryFilter !== "الكل"
+                    ? "لا توجد منتجات مطابقة للفلتر أو البحث الحالي."
+                    : "لم يتم إضافة منتجات بعد؛ ابدأ بإضافة أول ساعة أو طقم من النموذج بالأعلى."}
                 </p>
               ) : (
                 <div className="overflow-x-auto">
@@ -1341,7 +1585,10 @@ export default function AdminDashboard() {
                           : 0;
 
                         return (
-                          <tr key={item.id} className="hover:bg-[#FAF7F2]">
+                          <tr
+                            key={item.id}
+                            className="hover:bg-[#FAF7F2] align-top"
+                          >
                             <td className="py-3 px-3">
                               {item.product_code ? (
                                 <span className="inline-block px-2.5 py-1 rounded-lg bg-[#FAF7F2] border border-[#E2D5B8] text-xs font-extrabold text-[#9E7322]">
@@ -1351,43 +1598,129 @@ export default function AdminDashboard() {
                                 <span className="text-xs text-gray-400">—</span>
                               )}
                             </td>
+
                             <td className="py-3 px-3">
-                              <div className="flex items-center gap-3">
+                              <div className="flex items-start gap-3">
                                 <img
                                   src={item.image_url}
                                   alt={item.name_ar}
-                                  className="w-12 h-12 rounded-xl object-cover bg-[#FAF7F2] border border-[#E6DEC8]"
+                                  className="w-12 h-12 rounded-xl object-cover bg-[#FAF7F2] border border-[#E6DEC8] shrink-0"
                                 />
-                                <div>
-                                  <p className="font-bold text-[#112A1E]">{item.name_ar}</p>
-                                  {extrasCount > 0 && (
-                                    <span className="inline-block text-[10px] font-bold text-[#9E7322] mt-0.5">
-                                      +{extrasCount} صور / قطع إضافية
-                                    </span>
-                                  )}
+                                <div className="space-y-1.5">
+                                  <div>
+                                    <p className="font-bold text-[#112A1E]">
+                                      {item.name_ar}
+                                    </p>
+                                    {extrasCount > 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          toggleGalleryEditor(item.id)
+                                        }
+                                        className="inline-flex items-center gap-1 text-[11px] font-bold text-[#9E7322] hover:underline mt-0.5 cursor-pointer"
+                                      >
+                                        <span>
+                                          +{extrasCount} صور / قطع إضافية (تحكم
+                                          في توفر كل لون)
+                                        </span>
+                                      </button>
+                                    )}
+                                  </div>
+
+                                  {/* التحكم في توفر كل صورة/لون داخل gallery_images */}
+                                  {expandedGalleryId === item.id &&
+                                    Array.isArray(item.gallery_images) && (
+                                      <div className="mt-2 p-2.5 rounded-2xl bg-[#FAF7F2] border border-[#E6DEC8] space-y-2">
+                                        {item.gallery_images.map(
+                                          (gItem, gIdx) => {
+                                            const gObj =
+                                              typeof gItem === "string"
+                                                ? { url: gItem }
+                                                : gItem;
+                                            const gInStock =
+                                              typeof gObj?.in_stock ===
+                                              "boolean"
+                                                ? gObj.in_stock
+                                                : typeof gObj?.out_of_stock ===
+                                                    "boolean"
+                                                  ? !gObj.out_of_stock
+                                                  : item.in_stock !== false;
+
+                                            return (
+                                              <div
+                                                key={`${gObj?.url || "img"}-${gIdx}`}
+                                                className="flex items-center justify-between gap-3 bg-white px-2.5 py-1.5 rounded-xl border border-[#ECE6DA]"
+                                              >
+                                                <div className="flex items-center gap-2 min-w-0">
+                                                  {gObj?.url && (
+                                                    <img
+                                                      src={gObj.url}
+                                                      alt={
+                                                        gObj?.name_ar ||
+                                                        `صورة ${gIdx + 1}`
+                                                      }
+                                                      className="w-8 h-8 rounded-lg object-cover border border-[#E6DEC8] shrink-0"
+                                                    />
+                                                  )}
+                                                  <span className="text-xs font-bold text-[#112A1E] truncate">
+                                                    {gObj?.name_ar ||
+                                                      `لون / صورة رقم ${gIdx + 1}`}
+                                                  </span>
+                                                </div>
+
+                                                <button
+                                                  type="button"
+                                                  onClick={() =>
+                                                    handleToggleGalleryStock(
+                                                      item,
+                                                      gIdx,
+                                                    )
+                                                  }
+                                                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer shrink-0 ${
+                                                    gInStock
+                                                      ? "bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                                                      : "bg-red-50 text-red-700 hover:bg-red-100"
+                                                  }`}
+                                                >
+                                                  {gInStock ? "متوفرة" : "نفذت"}
+                                                </button>
+                                              </div>
+                                            );
+                                          },
+                                        )}
+                                      </div>
+                                    )}
                                 </div>
                               </div>
                             </td>
+
                             <td className="py-3 px-3 text-xs font-bold text-[#B88933]">
                               {item.category}
                             </td>
+
                             <td className="py-3 px-3 font-extrabold text-[#112A1E]">
                               {Number(item.price).toLocaleString()} ج.م
                             </td>
+
                             <td className="py-3 px-3 text-xs">
-                              {item.in_stock !== false ? (
-                                <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 font-bold">
-                                  متوفرة
-                                </span>
-                              ) : (
-                                <span className="px-2.5 py-1 rounded-full bg-red-50 text-red-700 font-bold">
-                                  نفذت
-                                </span>
-                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleToggleProductStock(item)}
+                                className={`px-2.5 py-1 rounded-full font-bold transition-colors cursor-pointer ${
+                                  item.in_stock !== false
+                                    ? "bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                                    : "bg-red-50 text-red-700 hover:bg-red-100"
+                                }`}
+                                title="اضغط لتغيير حالة التوفر"
+                              >
+                                {item.in_stock !== false ? "متوفرة" : "نفذت"}
+                              </button>
                             </td>
+
                             <td className="py-3 px-3">
                               <div className="flex items-center gap-2">
                                 <button
+                                  type="button"
                                   onClick={() => handleEdit(item)}
                                   className="p-2 rounded-lg bg-[#FAF7F2] hover:bg-[#EFE7D6] text-[#112A1E] cursor-pointer"
                                   title="تعديل"
@@ -1395,6 +1728,7 @@ export default function AdminDashboard() {
                                   <Edit3 className="w-4 h-4 text-[#B88933]" />
                                 </button>
                                 <button
+                                  type="button"
                                   onClick={() => handleDelete(item.id)}
                                   className="p-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 cursor-pointer"
                                   title="حذف"
